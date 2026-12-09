@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <application android:label="Solo Estação" android:theme="@style/AppTheme"
         android:icon="@drawable/ic_solo" android:allowBackup="false" android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:enableOnBackInvokedCallback="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

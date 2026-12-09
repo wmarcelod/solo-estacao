@@ -18,7 +18,8 @@ public final class MainActivity extends Activity {
     FlightDial dial;
     TrackView plot; boolean expanded;
     LinearLayout extra;
-    String cameraNote="";
+    Viewfinder viewer; boolean viewerGrid,viewerFill; int previousRotation;
+    private android.window.OnBackInvokedCallback viewerBack;
     LinearLayout navShell;
     TextView detail,camState,camMessage;
     Button shutter,record;
@@ -36,9 +37,9 @@ public final class MainActivity extends Activity {
     Button enable;
     Trend chart;
     AlertDialog dialog;
-    VideoFeed video;
+
     boolean showCamera;
-    int videoGeneration;
+
     long lastSample=-1;
     final float[] history=new float[60];
     int cursor;
@@ -112,6 +113,10 @@ public final class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT<30)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         else {getWindow().setDecorFitsSystemWindows(false);WindowInsetsController ctl=getWindow().getInsetsController();
             if(ctl!=null){int flag=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;ctl.setSystemBarsAppearance(dark?0:flag,flag);}}
+        viewerBars();
+        if(showCamera && tab==0){
+            viewer=new Viewfinder(this);viewer.setKeepScreenOn(true);root.addView(viewer,-1,-1);refresh();return;
+        }
         LinearLayout head=row();pad(head,18,8);root.addView(head);
         ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_solo);head.addView(icon,dp(30),dp(30));spacer(head);
         wide(head,text("Solo Estação",19,INK,true));badge=text("",13,MUTED,true);head.addView(badge);rule(root);
@@ -155,6 +160,7 @@ public final class MainActivity extends Activity {
         Button more=lineButton(expanded?"Menos dados":"Mais dados",()->{expanded=!expanded;extra.setVisibility(expanded?View.VISIBLE:View.GONE);
             ((Button)info.getChildAt(1)).setText(expanded?"Menos dados":"Mais dados");});
         more.setGravity(Gravity.CENTER);info.addView(more);
+        Button open=button("Ver câmera",true,this::enterViewer);body.addView(open);gap(body,8);
         if(!rail)capturePanel(body,false);
         extra=col();body.addView(extra);extra.setVisibility(expanded?View.VISIBLE:View.GONE);
         detail=text("",14,MUTED,false);extra.addView(detail);gap(extra,6);
@@ -165,13 +171,9 @@ public final class MainActivity extends Activity {
             stage=col();pair.addView(stage,new LinearLayout.LayoutParams(0,-2,1.9f));
             spacer(pair);side=col();pair.addView(side,new LinearLayout.LayoutParams(0,-2,1f));
         }
-        if(showCamera && demo!=null)stage.addView(new CameraChart(this),-1,dp(rail?177:248));
-        else if(showCamera)camera(stage);
-        else{plot=new TrackView(this);stage.addView(plot,-1,dp(rail?177:248));}
+        plot=new TrackView(this);stage.addView(plot,-1,dp(rail?177:248));
         if(side!=null)capturePanel(side,true);
-        LinearLayout tools=row();body.addView(tools);Button cam=lineButton(showCamera?"Ver posição":"Ver câmera",()->{
-            cameraNote="";showCamera=!showCamera;screen();});
-        wide(tools,cam);Button cmds=lineButton("Comandos de voo",()->page(1));cmds.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);wide(tools,cmds);rule(body);
+        body.addView(lineButton("Comandos de voo",()->page(1)));rule(body);
         gap(body,9);feedback=text("",14,MUTED,false);body.addView(feedback);
     }
     void capturePanel(LinearLayout parent,boolean side){
@@ -250,42 +252,44 @@ public final class MainActivity extends Activity {
         wifi=new WifiSession(this,(s,l,msg)->runOnUiThread(()->{
             if(wifi!=s)return;
             boolean rebuild=link!=l && showCamera;
-            if(link!=l){dismiss();clearHistory();showCamera=false;}link=l;networkInfo=msg;
+            if(link!=l){dismiss();clearHistory();}link=l;networkInfo=msg;
             if(rebuild)screen();else refresh();
         }));
         wifi.start();screen();
     }
     void disconnect(){
         WifiSession s=wifi;wifi=null;link=null;if(s!=null)s.close();
-        showCamera=false;cameraNote="";stopVideo();
+        if(showCamera)restoreRotation();showCamera=false;stopVideo();
         networkInfo=OFF;clearHistory();
     }
-    void stopVideo(){videoGeneration++;if(video!=null){video.close();video=null;}}
-    void camera(LinearLayout parent){
-        LinearLayout c=box(parent);
-        SurfaceView preview=new SurfaceView(this);
-        FrameLayout stage=new FrameLayout(this);stage.setBackgroundColor(android.graphics.Color.BLACK);
-        c.addView(stage,-1,dp(rail?177:248));
-        stage.addView(preview,new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
-        stage.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
-            int w=right-left,h=bottom-top,vw=Math.min(w,h*16/9),vh=vw*9/16;
-            if(vw>0 && (preview.getLayoutParams().width!=vw || preview.getLayoutParams().height!=vh))
-                preview.setLayoutParams(new FrameLayout.LayoutParams(vw,vh,Gravity.CENTER));
-        });
-        TextView status=text("Abrindo vídeo…",13,MUTED,false);c.addView(status);
-        final int generation=videoGeneration;
-        preview.getHolder().addCallback(new SurfaceHolder.Callback(){
-            @Override public void surfaceCreated(SurfaceHolder h){
-                if(generation!=videoGeneration || wifi==null)return;
-                video=wifi.video(h.getSurface(),s->runOnUiThread(()->{if(generation!=videoGeneration)return;
-                    if(s.startsWith("Sem vídeo") || s.startsWith("Vídeo indisponível") || s.startsWith("Imagem interrompida")){
-                        cameraNote=s;showCamera=false;screen();
-                    }else status.setText(s);}));
-                if(video!=null)new Thread(video,"solo-video").start();
-            }
-            @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int height){}
-            @Override public void surfaceDestroyed(SurfaceHolder h){if(generation==videoGeneration)stopVideo();}
-        });
+    void stopVideo(){if(viewer!=null){viewer.close();viewer=null;}}
+    void enterViewer(){
+        previousRotation=getRequestedOrientation();viewerFill=false;showCamera=true;screen();
+        var config=getResources().getConfiguration();
+        if(config.smallestScreenWidthDp<600 && config.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT)
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+    void leaveViewer(){if(!showCamera)return;showCamera=false;restoreRotation();screen();}
+    void restoreRotation(){if(getRequestedOrientation()!=previousRotation)setRequestedOrientation(previousRotation);}
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        if(viewer==null)screen();else{viewer.requestLayout();root.requestApplyInsets();}
+    }
+    // API 33+ uses the registered OnBackInvokedCallback. This override serves Android 8–12.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed(){if(showCamera)leaveViewer();else super.onBackPressed();}
+    void viewerBars(){
+        if(Build.VERSION.SDK_INT>=33){
+            if(showCamera && viewerBack==null){
+                viewerBack=this::leaveViewer;
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,viewerBack);
+            }else if(!showCamera && viewerBack!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(viewerBack);viewerBack=null;}
+        }
+        if(Build.VERSION.SDK_INT>=30){
+            var ctl=getWindow().getInsetsController();if(ctl==null)return;
+            if(showCamera){ctl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);ctl.hide(WindowInsets.Type.systemBars());}
+            else ctl.show(WindowInsets.Type.systemBars());
+        }else if(showCamera)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     }
     Flight f(){return demo!=null?demo.flight:link!=null?link.flight:empty;}
     Object guard(){return link!=null?link:this;}
@@ -319,6 +323,7 @@ public final class MainActivity extends Activity {
         synchronized(guard()){
             Flight f=f();boolean live=f.linked(t);
             boolean pos=live && Flight.fresh(f.position,t,4000),pwr=live && Flight.fresh(f.power,t,6000),gps=live && Flight.fresh(f.gps,t,5000);
+            if(viewer!=null && showCamera){viewer.refresh(f,t);return;}
             boolean active=live||demo!=null;
             if(tab==0 && panelActive!=active){screen();return;}
             String mark=demo!=null?"Simulador":live?"Conectado":wifi!=null?"Buscando rádio":"Sem conexão";
@@ -345,7 +350,7 @@ public final class MainActivity extends Activity {
                 detail.setText(gpsInfo+fmt("    HDOP %s",hdop)+"\nVelocidade "+speed+"    Bateria "+volts+"\nWi-Fi do rádio "+signal+"\nMotores armados há "+dur+
                     (demo==null?fmt("\nÚltima telemetria há %.1f s",(t-f.beat)/1000.):""));
             }
-            String msg=link!=null || demo!=null?f.notice:networkInfo;if(!cameraNote.isEmpty()&&tab==0)msg=cameraNote+"\n"+msg;
+            String msg=link!=null || demo!=null?f.notice:networkInfo;
             if(feedback!=null)feedback.setText((Flight.fresh(f.statusTime,t,8000) && !f.status.isEmpty()?f.status+"\n":"")+msg);
             if(enable!=null){
                 enable.setText(f.enabled?"Bloquear comandos":"Habilitar comandos");enable.setEnabled(live);enable.setAlpha(live?1f:.55f);

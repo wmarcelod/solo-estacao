@@ -16,12 +16,12 @@ Pelo celular, você pode selecionar o modo Guided, armar, pedir decolagem a 3 me
 
 Sem o equipamento, abra o simulador. Comece no solo para ensaiar a decolagem ou em voo para acompanhar o retorno e o pouso. O simulador funciona offline.
 
-Projeto independente, de código aberto, sem anúncios e sem conta. A versão 0.3.0 foi testada em simulação e no Android 17. A validação em voo com o equipamento físico está pendente.
+Projeto independente, de código aberto, sem anúncios e sem conta. O visor da versão 0.4.0 foi testado em um emulador Android 15. A validação em voo com o equipamento físico está pendente.
 
 **Notas de versão**
 
-Foto, início e parada de gravação pelo gimbal do Solo. Treino dos três comandos com uma câmera simulada.
+Visor em tela cheia, grade de terços, acesso à posição e aviso de perda de vídeo. Clipe de treino para testar sem o equipamento.
 
 **Acesso para a equipe de revisão**
 
-Não exige login. Na abertura, toque em Abrir simulador e escolha Começar em voo. Toque em Ver câmera, Tirar foto e nos controles de gravação. O simulador mostra uma mira de teste. A imagem real e a rede SoloLink exigem o equipamento físico.
+Não exige login. Na abertura, toque em Abrir simulador e escolha Começar em voo. Toque em Ver câmera, Tirar foto e nos controles de gravação. O simulador exibe um clipe de uma costa fictícia. A imagem real e a rede SoloLink exigem o equipamento físico.

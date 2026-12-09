@@ -24,7 +24,8 @@ final class VideoFeed implements Runnable, AutoCloseable {
             synchronized(this){
                 if(closed)return;
                 udp=new DatagramSocket(null);control=new Socket();receive=udp;announce=control;
-                network.bindSocket(receive);network.bindSocket(announce);
+                if(network!=null){network.bindSocket(receive);network.bindSocket(announce);}
+                else if(!local.isLoopbackAddress() || !radio.isLoopbackAddress())throw new SocketException("Wi-Fi binding required");
                 receive.setReceiveBufferSize(1024*1024);
                 receive.bind(new InetSocketAddress(local,5600));receive.setSoTimeout(150);
             }

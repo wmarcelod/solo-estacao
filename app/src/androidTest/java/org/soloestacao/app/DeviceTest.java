@@ -105,20 +105,17 @@ public class DeviceTest {
         MainActivity a=(MainActivity)inst.startActivitySync(new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try{
             awaitBenchFocus(inst,a);
-            inst.runOnMainSync(()->{a.startSim(false);find(a.root,"Ver câmera").performClick();find(a.root,"Tirar foto").performClick();});
+            inst.runOnMainSync(()->{a.startSim(false);find(a.root,"Ver câmera").performClick();a.viewer.photo.performClick();});
             waitCamera(a,()->a.demo.photos==1 && a.demo.flight.camera.can(GoPro.Action.START,a.now()));
-            inst.runOnMainSync(()->{assertFalse(a.demo.flight.enabled);assertFalse(a.demo.flight.armed);find(a.root,"Iniciar gravação").performClick();});
-            waitCamera(a,()->a.demo.filming && "Parar gravação".contentEquals(a.record.getText()));
+            inst.runOnMainSync(()->{assertFalse(a.demo.flight.enabled);assertFalse(a.demo.flight.armed);a.viewer.record.performClick();});
+            waitCamera(a,()->a.demo.filming && "Parar gravação".contentEquals(a.viewer.record.getContentDescription()));
             inst.runOnMainSync(()->{
-                assertEquals("Gravando",a.camState.getText().toString());assertFalse(a.shutter.isEnabled());
-                preview(a,"gopro-recording",1080,1920);
-                int[] rec=new int[2],nav=new int[2];a.record.getLocationInWindow(rec);a.nav.getLocationInWindow(nav);
-                assertTrue("Gravação visível sem rolar",rec[1]+a.record.getHeight()<=nav[1]);find(a.root,"Ver posição").performClick();
-                assertEquals("Gravando",a.camState.getText().toString());
-                find(a.root,"Parar gravação").performClick();
+                assertTrue(a.viewer.recording);assertFalse(a.viewer.photo.isEnabled());
+                a.viewer.position.performClick();assertNull(a.viewer);
+                assertEquals("Gravando",a.camState.getText().toString());find(a.root,"Parar gravação").performClick();
             });
             waitCamera(a,()->!a.demo.filming && a.demo.flight.camera.notice.contains("encerrada"));
-            inst.runOnMainSync(()->{assertEquals(1,a.demo.photos);assertNull(a.link);assertNull(a.video);});
+            inst.runOnMainSync(()->{assertEquals(1,a.demo.photos);assertNull(a.link);assertNull(a.viewer);});
         }finally{inst.runOnMainSync(a::finish);}
     }
     void waitCamera(MainActivity a,java.util.function.BooleanSupplier condition)throws Exception{

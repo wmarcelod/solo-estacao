@@ -10,7 +10,7 @@ O cartão da GoPro é o destino das fotos e dos vídeos. O Solo Estação não p
 
 ## Como testar sem equipamento
 
-Toque em **Abrir simulador → Começar no solo**. Tire uma foto, confira **Fotos simuladas**, inicie e pare uma gravação. **Ver câmera** exibe uma mira de teste. O contador e os controles exercitam os estados da GoPro sem criar arquivos de mídia. Há também um [ensaio de integração com o telefone, ArduCopter SITL e um gimbal virtual independente](simulador.md).
+Toque em **Abrir simulador → Começar no solo**. Tire uma foto, confira **Fotos simuladas**, inicie e pare uma gravação. **Ver câmera** abre o [visor](visor.md) com um clipe aéreo de treino. O contador e os controles exercitam os estados da GoPro sem criar arquivos de mídia. Há também um [ensaio de integração com o telefone, ArduCopter SITL e um gimbal virtual independente](simulador.md).
 
 ## Quando estiver com o Solo
 

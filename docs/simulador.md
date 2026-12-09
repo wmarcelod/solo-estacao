@@ -4,7 +4,7 @@
 
 Toque em **Abrir simulador** na tela inicial ou em **Conexão**. Em **Começar no solo**, use **Comandos → Habilitar comandos**, selecione Guided, arme e peça a decolagem a 3 m. Cada etapa pede confirmação. Em **Começar em voo**, o Solo aparece a cerca de 22 m da origem. Peça retorno e acompanhe o marcador e a distância no painel. Ao chegar à origem, o modelo desce e desarma. Escolha **Conexão → Encerrar simulação** para sair.
 
-O modelo de treino é simples, funciona sem rede e não representa vento, obstáculos nem a dinâmica completa do veículo. Os dados de posição são fictícios. No painel, **Ver câmera** abre uma mira de teste. **Tirar foto**, **Iniciar gravação** e **Parar gravação** funcionam no simulador. O contador registra os disparos simulados. Nenhum arquivo de imagem ou vídeo é criado.
+O modelo de treino é simples, funciona sem rede e não representa vento, obstáculos nem a dinâmica completa do veículo. Os dados de posição são fictícios. No painel, **Ver câmera** abre o visor com um clipe aéreo fictício. **Tirar foto**, **Iniciar gravação** e **Parar gravação** funcionam no simulador. O contador registra os disparos simulados. Nenhum arquivo de imagem ou vídeo é criado.
 
 ## Teste completo com o Galaxy e ArduCopter SITL
 

@@ -1,6 +1,12 @@
-# Validação da versão 0.3.0
+# Validação
 
-## O que foi verificado
+## Versão 0.4.0
+
+Android 15 (API 35), emulador de telefone. Os testes instrumentados do visor verificam que a imagem muda entre quadros, que a grade e o enquadramento funcionam, que o visor alterna entre retrato e paisagem durante a gravação simulada e que o retorno ao painel preserva o estado da GoPro. Um segundo ensaio abre o receptor TCP/UDP de vídeo em loopback, envia H.264 sintético, lê pixels da superfície do Android, interrompe os pacotes e retoma a transmissão. O teste exige que o quadro congelado seja ocultado e a recuperação aconteça na mesma instância do visor. A simulação não mede latência do conjunto físico.
+
+Passaram 32 testes locais e 7 testes instrumentados de interface, câmera e transporte. Um oitavo teste instrumentado, ligado ao ArduCopter 4.7.3 SITL e ao gimbal virtual, confirmou uma foto, o início e a parada da gravação. O conjunto físico e a latência de vídeo no rádio continuam pendentes.
+
+## Versão 0.3.0
 
 | Ambiente | Verificação | Resultado |
 | --- | --- | --- |

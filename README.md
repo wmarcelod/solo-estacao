@@ -2,9 +2,9 @@
 
 Aplicativo Android independente para o **3DR Solo**. O celular se conecta ao Wi-Fi do rádio original para receber telemetria, abrir a câmera e enviar comandos ao piloto automático. A interface está em português e inclui um simulador offline.
 
-**Versão experimental 0.3.0.** Testada em um Galaxy S25 Ultra com Android 17 e em um piloto automático ArduCopter simulado. A conexão com um conjunto físico de rádio, Solo e GoPro e o voo real ainda precisam de validação. Comece pelo [teste de bancada](docs/validacao.md#primeiro-teste-com-o-solo).
+**Versão experimental 0.4.0.** O novo visor foi ensaiado no emulador Android 15 com vídeo H.264 e rádio simulado. A versão 0.3.0 também foi testada em um Galaxy S25 Ultra com Android 17. A conexão com um conjunto físico de rádio, Solo e GoPro e o voo real ainda precisam de validação. Comece pelo [teste de bancada](docs/validacao.md#primeiro-teste-com-o-solo).
 
-<img src="docs/painel.png" width="300" alt="Painel de voo no simulador com posição, origem, altura, modo e bateria">
+<img src="docs/visor-paisagem.jpg" width="780" alt="Visor em paisagem com vídeo de treino, instrumentos e os controles da GoPro">
 
 ## O que dá para fazer
 
@@ -13,7 +13,7 @@ Aplicativo Android independente para o **3DR Solo**. O celular se conecta ao Wi-
 | Painel | Distância até a origem, altura relativa, modo e bateria. A vista local mostra posição, rumo e trajetória. Mais dados reúne GPS, tensão, velocidade, tempo de armamento observado e sinal de Wi-Fi, quando disponível. Um traço indica leitura indisponível. |
 | Preparar a decolagem | Selecionar Guided, armar e pedir decolagem a 3 m em três ações separadas. O piloto automático pode recusar cada ação. |
 | Durante o voo | Pedir Loiter para manter a posição, RTL para retornar à origem configurada ou Land para pousar no local. O painel acompanha a mudança de modo e o estado dos motores. |
-| Vídeo | Receber H.264 do rádio e exibir a imagem no painel. O primeiro quadro depende de uma câmera conectada e de dados de vídeo válidos. |
+| Vídeo | O [visor em tela cheia](docs/visor.md) recebe H.264 do rádio. Mostra o quadro inteiro por padrão, com opções de preenchimento com corte e grade de terços. Avisa se a imagem parar. |
 | GoPro | Tirar foto, iniciar e parar a gravação na câmera pelo gimbal. O estado de gravação vem da GoPro. Os controles funcionam também na vista de posição e no simulador. |
 | Demonstração | Experimentar os comandos, confirmar ou cancelar e acompanhar um pouso simulado sem abrir conexões. |
 
@@ -24,14 +24,14 @@ A pilotagem direcional usa os sticks do rádio. Esta versão não implementa Sma
 1. Para conhecer o app, toque em **Abrir simulador** e escolha **Começar no solo** ou **Começar em voo**. O indicador **Simulador** identifica os dados fictícios.
 2. Para usar o equipamento, feche outros apps de voo no celular. Ligue o rádio e o Solo, aguarde o pareamento e conecte o celular ao Wi-Fi **SoloLink_…**. Se o Android avisar que a rede está sem internet, mantenha a conexão.
 3. Abra **Conexão → Conectar ao rádio**. No Android 17, permita o acesso à rede local quando solicitado. O indicador **Conectado** aparece depois que o app recebe uma mensagem válida do piloto automático.
-4. Confira os dados com o visor do rádio. Para ver a câmera, use **Voo → Ver câmera**. Para fotografar ou filmar, use os botões da seção **GoPro**. Para enviar um comando de voo, use **Comandos → Habilitar comandos**, toque na ação e leia a confirmação.
+4. Confira os dados com o visor do rádio. Para ver a câmera, use **Voo → Ver câmera**. Para fotografar ou filmar, use os botões na lateral do visor ou na seção **GoPro**. Para enviar um comando de voo, use **Comandos → Habilitar comandos**, toque na ação e leia a confirmação.
 5. Para encerrar, toque em **Conexão → Desconectar**. Sair do aplicativo ou perder o sinal bloqueia os comandos. O aplicativo não ordena pouso ao fechar. Se um comando não for confirmado, confira o rádio antes de repeti-lo.
 
 O rádio deve permanecer disponível. O modo RTL usa o ponto de origem e os parâmetros de retorno do piloto automático. O aviso de modo RTL confirma que o modo foi ativado. A chegada à origem e o pouso são etapas posteriores.
 
 ## Compilar
 
-Use JDK 17 ou 21, Android SDK Platform **37.0** e Build Tools **36.0.0**. O mínimo configurado para instalar o app é Android 8.0 (API 26). A verificação em aparelho foi feita no Android 17 (API 37).
+Use JDK 17 ou 21, Android SDK Platform **37.0** e Build Tools **36.0.0**. O mínimo configurado para instalar o app é Android 8.0 (API 26). O visor desta versão foi verificado em emulador Android 15 (API 35). A versão 0.3.0 foi verificada também em aparelho com Android 17 (API 37).
 
 Abra a pasta no Android Studio ou execute na raiz do repositório:
 
@@ -55,6 +55,7 @@ Para distribuir uma versão de uso contínuo, gere um APK **release** assinado c
 
 ## Documentação
 
+- [Visor de voo e referências de interface](docs/visor.md)
 - [Controles da GoPro, simulador e teste de bancada](docs/gopro.md)
 - [O que o Solex mostra durante o voo e o que entrou nesta versão](docs/solex.md)
 - [Como testar com o simulador offline e com ArduCopter no PC](docs/simulador.md)

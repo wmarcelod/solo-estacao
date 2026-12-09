@@ -1,6 +1,6 @@
 # Política de privacidade do Solo Estação
 
-Versão do aplicativo 0.3.0, 9 de dezembro de 2026. Minuta para revisão antes da publicação.
+Versão do aplicativo 0.4.0, 9 de dezembro de 2026. Minuta para revisão antes da publicação.
 
 O Solo Estação recebe do rádio a posição da aeronave, a origem informada pelo piloto automático, o estado do voo e a bateria. Se você abrir a câmera, o app também recebe vídeo. A comunicação acontece pela rede local. A permissão de rede local dá acesso ao equipamento no Android 17. O aplicativo não solicita a localização do celular.
 
