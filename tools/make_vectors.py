@@ -21,6 +21,12 @@ for name, lib in (("v1", v1), ("v2", v2)):
     put("unknownPower", m.sys_status_encode(0, 0, 0, 100, 65535, -1, -1, 0, 0, 0, 0, 0, 0))
     put("ok", m.command_ack_encode(400, 0))
     put("refused", m.command_ack_encode(400, 2))
+    gm=lib.MAVLink(None,srcSystem=7,srcComponent=154)
+    for k,msg in (("camVideo",gm.gopro_heartbeat_encode(2,0,0)),("camPhoto",gm.gopro_heartbeat_encode(2,1,0)),
+                  ("camRec",gm.gopro_heartbeat_encode(2,0,1)),("camOff",gm.gopro_heartbeat_encode(0,0,0)),
+                  ("camModeOK",gm.gopro_set_response_encode(1,0)),("camOK",gm.gopro_set_response_encode(2,0)),
+                  ("camReject",gm.gopro_set_response_encode(2,1))):
+        out[name+"."+k]=msg.pack(gm).hex()
     if name == "v2":
         put("otherAck", m.command_ack_encode(400, 2, 0, 0, 254, 190))
         m.signing.secret_key=bytes(range(32))
@@ -31,6 +37,8 @@ for k,mode in (("HOLD",5),("RTL",6),("LAND",9),("GUIDED",4)):
     out[k]=m.set_mode_encode(7,1,mode).pack(m).hex()
 for k,cmd,arm,alt in (("ARM",400,1,0),("TAKEOFF",22,0,3)):
     out[k]=m.command_long_encode(7,1,cmd,0,arm,0,0,0,0,0,alt).pack(m).hex()
+for k,cmd,val in (("toPhoto",1,1),("toVideo",1,0),("shutter",2,1),("stop",2,0)):
+    out[k]=m.gopro_set_request_encode(7,154,cmd,[val,0,0,0]).pack(m).hex()
 folder=Path(__file__).resolve().parents[1]/"app/src/test/resources"
 folder.mkdir(parents=True,exist_ok=True)
 (folder/"wire.properties").write_text("".join(f"{k}={v}\n" for k,v in out.items()), encoding="ascii")

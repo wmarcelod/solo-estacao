@@ -32,6 +32,7 @@ final class Flight {
     long beat=-1,gps=-1,power=-1,position=-1, since, armedHere=-1,statusTime=-1;
     double alt,speed,voltage,lat,lon; int heading=-1;
     boolean armed,enabled;
+    final GoPro camera=new GoPro();
     final Track track=new Track();
     long armTime=-1; int hdopRaw=65535;
     String notice="Aguardando telemetria.", status="";
@@ -40,7 +41,9 @@ final class Flight {
     boolean linked(long t) {return fresh(beat,t,3500);}
     void lock() {enabled=false;pending=null;armedHere=-1;}
     void tick(long t) {
+        camera.tick(t);
         if(beat>=0 && !linked(t)) {
+            camera.reset();
             lock(); track.reset();armTime=-1;beat=gps=position=power=statusTime=-1; system=-1; mode=-1; armed=false; status="";
             notice="Sinal perdido. Comandos bloqueados. Use o rádio.";
         }
@@ -60,7 +63,11 @@ final class Flight {
             if(!aircraft(f)) return;
             system=f.system(); notice="Comandos bloqueados.";
         }
-        if(f.system()!=system || f.component()!=1) return;
+        if(f.system()!=system)return;
+        if(f.component()==GoPro.GIMBAL && linked(t)){
+            camera.accept(f,t);return;
+        }
+        if(f.component()!=1)return;
         ByteBuffer b=f.data();
         switch(f.id()) {
             case HEARTBEAT -> {

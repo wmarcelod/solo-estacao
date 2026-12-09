@@ -1,13 +1,13 @@
 # Preparação para o Google Play
 
-A versão 0.2.0 usa o identificador `org.soloestacao.app`, versionCode 2 e targetSdk 37. O Android App Bundle de release foi gerado sem assinatura. O pacote instalável usado no telefone é o APK de debug, com chave de teste. Não se inclui nenhuma chave de upload ou de distribuição.
+A versão 0.3.0 usa o identificador `org.soloestacao.app`, versionCode 3 e targetSdk 37. O Android App Bundle de release foi gerado sem assinatura. O pacote instalável usado no telefone é o APK de debug, com chave de teste. Não se inclui nenhuma chave de upload ou de distribuição.
 
 ## Materiais preparados
 
 - [Nome, descrição, notas e acesso para revisão](pt-BR/ficha.md)
 - [Minuta de política de privacidade](privacidade.md)
 - [Ícone de 512 × 512](pt-BR/icon.png) e [imagem de destaque de 1024 × 500](pt-BR/feature.png)
-- [Tela de voo](pt-BR/voo.png), [telemetria](pt-BR/telemetria.png) e [comandos](pt-BR/comandos.png). Capturas da interface do próprio Solo Estação no modo de simulação, em 1080 × 1920.
+- [GoPro em gravação simulada](pt-BR/gopro.png), [tela de voo](pt-BR/voo.png), [telemetria](pt-BR/telemetria.png) e [comandos](pt-BR/comandos.png). Capturas da interface do próprio Solo Estação no modo de simulação, em 1080 × 1920.
 
 ## Antes do envio
 

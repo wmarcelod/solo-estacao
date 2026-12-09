@@ -26,6 +26,8 @@ A vista local usa GLOBAL_POSITION_INT para a posição e o rumo da aeronave. O p
 
 A tela abre uma conexão TCP com `10.1.1.1:5502` e escuta H.264 em RTP na porta UDP **5600**, payload 96. O rádio usa a conexão TCP para identificar o destino do vídeo. O receptor trata NALs simples, STAP-A e FU-A, descarta imagens incompletas e aguarda outro quadro-chave quando perde pacotes. O decodificador usa a API MediaCodec do Android. Fechar a câmera libera as portas. Firmware com endereço, serviço ou protocolo de vídeo alterado pode exigir adaptação.
 
+A imagem HDMI e os comandos de captura são independentes. Veja [protocolo de foto e gravação](gopro.md#protocolo).
+
 ## Referências públicas
 
 - [Guia da 3DR sobre MAVLink no Solo](https://3drobotics.github.io/solodevguide/concept-dronekit.html)

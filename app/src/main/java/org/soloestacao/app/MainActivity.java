@@ -20,7 +20,8 @@ public final class MainActivity extends Activity {
     LinearLayout extra;
     String cameraNote="";
     LinearLayout navShell;
-    TextView detail;
+    TextView detail,camState,camMessage;
+    Button shutter,record;
     static final String OFF="Conecte o celular à rede SoloLink do rádio.";
     static final String LAN="android.permission.ACCESS_LOCAL_NETWORK";
     final Handler handler=new Handler(Looper.getMainLooper());
@@ -53,7 +54,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart(){super.onStart();handler.post(draw);}
     @Override protected void onStop(){
         handler.removeCallbacks(draw);disconnect();dismiss();
-        if(demo!=null)demo.flight.lock();
+        if(demo!=null){demo.flight.lock();demo.flight.camera.reset();}
         screen();
         super.onStop();
     }
@@ -99,7 +100,7 @@ public final class MainActivity extends Activity {
         GOLD=dark?0xfff2bb53:0xff775017;
     }
     void screen(){
-        colors();stopVideo();actions.clear();enable=null;feedback=report=airframe=hero=sub=detail=null;chart=null;dial=null;plot=null;extra=null;
+        colors();stopVideo();camState=camMessage=null;shutter=record=null;actions.clear();enable=null;feedback=report=airframe=hero=sub=detail=null;chart=null;dial=null;plot=null;extra=null;
         java.util.Arrays.fill(values,null);root=col();root.setBackgroundColor(BG);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,in)->{
             if(Build.VERSION.SDK_INT>=30){
@@ -144,23 +145,74 @@ public final class MainActivity extends Activity {
     void panel(){
         LinearLayout strip=row();strip.setBaselineAligned(false);body.addView(strip);
         int[] ix={3,0,4,2};String[] labels={"Origem","Altura","Modo","Bateria"};
-        for(int j=0;j<ix.length;j++){int i=ix[j];LinearLayout v=col();wide(strip,v);v.addView(text(labels[j],12,MUTED,false));
-            values[i]=text("—",20,INK,true);values[i].setFontFeatureSettings("tnum");v.addView(values[i]);}
+        for(int j=0;j<ix.length;j++){int i=ix[j];LinearLayout v=col();
+            strip.addView(v,new LinearLayout.LayoutParams(0,-2,i==4?1.27f:1f));v.addView(text(labels[j],12,MUTED,false));
+            values[i]=text("—",20,INK,true);values[i].setFontFeatureSettings("tnum");values[i].setSingleLine(true);
+            values[i].setAutoSizeTextTypeUniformWithConfiguration(12,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            v.addView(values[i],-1,dp(32));}
         hero=values[4];gap(body,8);rule(body);
         LinearLayout info=row();body.addView(info);sub=text("",13,MUTED,true);wide(info,sub);
         Button more=lineButton(expanded?"Menos dados":"Mais dados",()->{expanded=!expanded;extra.setVisibility(expanded?View.VISIBLE:View.GONE);
             ((Button)info.getChildAt(1)).setText(expanded?"Menos dados":"Mais dados");});
         more.setGravity(Gravity.CENTER);info.addView(more);
+        if(!rail)capturePanel(body,false);
         extra=col();body.addView(extra);extra.setVisibility(expanded?View.VISIBLE:View.GONE);
         detail=text("",14,MUTED,false);extra.addView(detail);gap(extra,6);
         chart=new Trend();extra.addView(chart,-1,dp(48));extra.addView(text("Altura nos últimos 60 s",12,MUTED,false));gap(extra,8);
-        if(showCamera)camera();
-        else{plot=new TrackView(this);body.addView(plot,-1,dp(rail?177:248));}
+        LinearLayout stage=body,side=null;
+        if(rail){
+            LinearLayout pair=row();pair.setGravity(Gravity.TOP);body.addView(pair);
+            stage=col();pair.addView(stage,new LinearLayout.LayoutParams(0,-2,1.9f));
+            spacer(pair);side=col();pair.addView(side,new LinearLayout.LayoutParams(0,-2,1f));
+        }
+        if(showCamera && demo!=null)stage.addView(new CameraChart(this),-1,dp(rail?177:248));
+        else if(showCamera)camera(stage);
+        else{plot=new TrackView(this);stage.addView(plot,-1,dp(rail?177:248));}
+        if(side!=null)capturePanel(side,true);
         LinearLayout tools=row();body.addView(tools);Button cam=lineButton(showCamera?"Ver posição":"Ver câmera",()->{
-            if(demo!=null){toast("A câmera precisa do rádio e da GoPro. A simulação mostra a posição.");return;}
             cameraNote="";showCamera=!showCamera;screen();});
         wide(tools,cam);Button cmds=lineButton("Comandos de voo",()->page(1));cmds.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);wide(tools,cmds);rule(body);
         gap(body,9);feedback=text("",14,MUTED,false);body.addView(feedback);
+    }
+    void capturePanel(LinearLayout parent,boolean side){
+        LinearLayout title=side?col():row();parent.addView(title);
+        TextView name=text(demo!=null?"GoPro simulada":"GoPro",16,INK,true);
+        if(side)title.addView(name);else wide(title,name);
+        camState=text("",14,MUTED,true);title.addView(camState);
+        gap(parent,6);LinearLayout buttons=side?col():row();parent.addView(buttons);
+        shutter=button("Tirar foto",false,()->capture(GoPro.Action.PHOTO));
+        if(side)buttons.addView(shutter,-1,-2);else wide(buttons,shutter);
+        if(side)gap(buttons,5);else spacer(buttons);
+        record=button("Iniciar gravação",true,()->capture((GoPro.Action)record.getTag()));
+        if(side)buttons.addView(record,-1,-2);else wide(buttons,record);
+        camMessage=text("",13,MUTED,false);camMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        gap(parent,5);parent.addView(camMessage);gap(parent,8);rule(parent);
+    }
+    void capture(GoPro.Action a){
+        boolean accepted=false;long t=now();
+        synchronized(guard()){
+            if(demo!=null)accepted=demo.flight.camera.request(a,t);
+            else if(link!=null)accepted=link.capture(a);
+        }
+        if(!accepted)toast("Confira o estado da GoPro.");
+        refresh();
+    }
+    void cameraStatus(GoPro c,long t){
+        if(camState==null)return;
+        camState.setText(c.state(t));
+        boolean rec=c.available(t) && c.recording && c.mode==GoPro.VIDEO;
+        camState.setTextColor(rec?(dark?0xffffa596:0xffa93024):MUTED);
+        record.setTag(rec?GoPro.Action.STOP:GoPro.Action.START);
+        String label=rec?"Parar gravação":"Iniciar gravação";
+        if(!label.contentEquals(record.getText()))record.setText(label);
+        boolean photo=c.can(GoPro.Action.PHOTO,t), movie=c.can(rec?GoPro.Action.STOP:GoPro.Action.START,t);
+        shutter.setEnabled(photo);shutter.setAlpha(photo?1f:.5f);
+        record.setEnabled(movie);record.setAlpha(movie?1f:.5f);
+        String note=c.notice;
+        if(demo!=null)note=(note.isEmpty()?"":note+"  ")+fmt("Fotos simuladas: %d",demo.photos);
+        else if(note.isEmpty() && !c.available(t))note="Os controles precisam de uma GoPro ligada no gimbal do Solo.";
+        if(!note.contentEquals(camMessage.getText()))camMessage.setText(note);
+        camMessage.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
     }
     void controls(){
         heading(body,"Comandos");feedback=text("",15,MUTED,false);body.addView(feedback);gap(body,12);
@@ -182,7 +234,7 @@ public final class MainActivity extends Activity {
         gap(body,5);body.addView(lineButton("Abrir Wi-Fi do Android",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));
         section(body,"Simulador");gap(body,8);body.addView(text("Treine uma decolagem ou comece com o Solo já em voo. O rádio fica desligado do app.",15,MUTED,false));
         gap(body,10);body.addView(button(demo==null?"Abrir simulador":"Encerrar simulação",false,()->{if(demo==null)chooseSim();else{demo=null;disconnect();screen();}}));
-        section(body,"Aplicativo");body.addView(lineButton("Privacidade",()->{dialog=new AlertDialog.Builder(this).setTitle("Privacidade").setMessage("A posição, a bateria e o vídeo vêm do rádio pela rede local. O app usa esses dados na tela. Não grava voos, não usa a localização do celular e não envia os dados para servidores.").setPositiveButton("Fechar",null).show();}));
+        section(body,"Aplicativo");body.addView(lineButton("Privacidade",()->{dialog=new AlertDialog.Builder(this).setTitle("Privacidade").setMessage("A posição, a bateria e o vídeo vêm do rádio pela rede local. O app usa esses dados na tela. Fotos e vídeos comandados pelo app ficam no cartão da GoPro. O app não salva voos ou mídia no celular, não usa a localização do telefone e não envia esses dados para servidores.").setPositiveButton("Fechar",null).show();}));
     }
     void askLan(){
         if(Build.VERSION.SDK_INT>=37 && checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{LAN},7);return;}
@@ -209,8 +261,8 @@ public final class MainActivity extends Activity {
         networkInfo=OFF;clearHistory();
     }
     void stopVideo(){videoGeneration++;if(video!=null){video.close();video=null;}}
-    void camera(){
-        gap(body,8);LinearLayout c=box(body);gap(c,8);
+    void camera(LinearLayout parent){
+        LinearLayout c=box(parent);
         SurfaceView preview=new SurfaceView(this);
         FrameLayout stage=new FrameLayout(this);stage.setBackgroundColor(android.graphics.Color.BLACK);
         c.addView(stage,-1,dp(rail?177:248));
@@ -276,6 +328,7 @@ public final class MainActivity extends Activity {
                 if(chart!=null)chart.invalidate();
             }
             if(hero!=null && panelActive && tab==0){
+                cameraStatus(f.camera,t);
                 hero.setText(Flight.modeName(f.mode));sub.setText(f.state>=5?"Alerta do piloto":f.armed?"Motores armados":"Motores desarmados");
                 boolean valid=pos&&gps&&f.fix>=3&&Track.valid(f.lat,f.lon);
                 if(plot!=null)plot.accept(f,valid);

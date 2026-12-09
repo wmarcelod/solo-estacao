@@ -35,6 +35,26 @@ public class PhoneSitlTest {
         });
         until(a.label+" confirmado",30,()->link.flight.notice.equals(a.confirmation()));
     }
+    void cameraTap(String label){
+        inst.runOnMainSync(()->{
+            activity.refresh();
+            var b=DeviceTest.find(activity.root,label);assertNotNull(label,b);assertTrue(label,b.isEnabled());b.performClick();
+        });
+    }
+    void testCamera()throws Exception{
+        var cam=link.flight.camera;
+        inst.runOnMainSync(()->activity.page(0));
+        until("GoPro conectada",10,()->cam.available(SystemClock.elapsedRealtime()));
+        cameraTap("Tirar foto");
+        until("Disparo aceito",8,()->cam.lastPhoto>=0);
+        until("Vídeo disponível",4,()->cam.can(GoPro.Action.START,SystemClock.elapsedRealtime()));
+        cameraTap("Iniciar gravação");
+        until("GoPro gravando",8,()->cam.recording && cam.phase==GoPro.Phase.IDLE);
+        inst.runOnMainSync(()->{activity.refresh();assertFalse(activity.shutter.isEnabled());});
+        cameraTap("Parar gravação");
+        until("GoPro parou",8,()->!cam.recording && cam.notice.contains("encerrada"));
+        inst.runOnMainSync(()->activity.page(1));
+    }
     @Test public void flightUsingPhoneControls()throws Exception{
         assumeTrue("Execute com -e sitl true e o simulador no PC","true".equals(InstrumentationRegistry.getArguments().getString("sitl")));
         InetAddress loop=InetAddress.getByName("127.0.0.1");
@@ -48,6 +68,7 @@ public class PhoneSitlTest {
                 virtualRadio.receive(d);tx.writeShort(d.getLength());tx.write(p,0,d.getLength());tx.flush();}}catch(IOException end){}});
             activity=(MainActivity)inst.startActivitySync(new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             try{
+                DeviceTest.awaitBenchFocus(inst,activity);
                 inst.runOnMainSync(()->{activity.link=link;activity.page(1);});
                 worker.start();down.start();up.start();
                 until("GPS 3D e bateria",90,()->link.flight.linked(SystemClock.elapsedRealtime()) && link.flight.fix>=3 && link.flight.battery>25);
@@ -55,6 +76,7 @@ public class PhoneSitlTest {
                 inst.runOnMainSync(()->{activity.refresh();DeviceTest.find(activity.root,"Habilitar comandos").performClick();});
                 tap(Flight.Action.GUIDED);tap(Flight.Action.ARM);tap(Flight.Action.TAKEOFF);
                 until("Altitude próxima de 3 m",20,()->link.flight.alt>=2.9 && link.flight.alt<3.4);
+                if("true".equals(InstrumentationRegistry.getArguments().getString("gopro")))testCamera();
                 tap(Flight.Action.HOLD);tap(Flight.Action.RTL);tap(Flight.Action.LAND);
                 until("Pouso e desarme",70,()->!link.flight.armed && Math.abs(link.flight.alt)<.5);
                 // Drop telemetry at the relay and verify the same Android transport revokes control.

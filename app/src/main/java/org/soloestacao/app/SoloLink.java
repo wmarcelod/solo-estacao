@@ -25,6 +25,10 @@ final class SoloLink implements Runnable, AutoCloseable {
         if(closed || peer==null || queued!=null || token!=epoch || flight.blocked(a,now)!=null)return false;
         queued=a;queuedAt=now;return true;
     }
+    synchronized boolean capture(GoPro.Action action){
+        long t=clock.getAsLong();expire(t);
+        return !closed && peer!=null && flight.linked(t) && flight.camera.request(action,t);
+    }
     synchronized void controls(boolean on) {
         expire(clock.getAsLong()); epoch++; queued=null;
         if(on && !closed && peer!=null)flight.enabled=true;
@@ -53,6 +57,10 @@ final class SoloLink implements Runnable, AutoCloseable {
                             if(peer!=null)flight.accept(f,t);
                         });
                     }
+                    if(peer!=null){
+                        byte[] capture=flight.camera.poll(flight,t);
+                        if(capture!=null)socket.send(new DatagramPacket(capture,capture.length,peer));
+                    }
                     if(queued!=null) {
                         Flight.Action a=queued;queued=null;
                         if(peer!=null && Flight.fresh(queuedAt,t,1200)) {
@@ -67,6 +75,6 @@ final class SoloLink implements Runnable, AutoCloseable {
         } finally {close();}
     }
     public synchronized void close(){
-        closed=true;epoch++;queued=null;peer=null;flight.lock();flight.beat=-1;socket.close();
+        closed=true;epoch++;queued=null;peer=null;flight.lock();flight.camera.reset();flight.beat=-1;socket.close();
     }
 }

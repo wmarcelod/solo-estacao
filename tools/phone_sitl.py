@@ -15,7 +15,11 @@ import time
 HOST = "127.0.0.1"
 PORT = 39861
 
-def run(binary, params):
+def run(binary, params, with_camera=False):
+    camera = None
+    if with_camera:
+        from virtual_gopro import VirtualGoPro
+        camera = VirtualGoPro()
     with tempfile.TemporaryDirectory(prefix="solo-usb-") as home, socket.socket() as server, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as radio:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server.bind((HOST, PORT))
@@ -35,15 +39,19 @@ def run(binary, params):
                     sel.register(conn,selectors.EVENT_READ)
                     sel.register(radio,selectors.EVENT_READ)
                     pending=bytearray()
+                    def deliver(data):
+                        conn.sendall(struct.pack(">H",len(data))+data)
                     peer=None
                     finish=time.monotonic()+240
                     while time.monotonic()<finish and proc.poll() is None:
-                        for k,_ in sel.select(.5):
+                        if camera and peer and time.monotonic()-camera.last >= .5:
+                            deliver(camera.heartbeat())
+                        for k,_ in sel.select(.2):
                             if k.fileobj is radio:
                                 data, origin=radio.recvfrom(65507)
                                 if origin[0]!=HOST or (peer and origin!=peer): continue
                                 peer=origin
-                                conn.sendall(struct.pack(">H",len(data))+data)
+                                deliver(data)
                             else:
                                 data=conn.recv(65536)
                                 if not data: return
@@ -52,7 +60,11 @@ def run(binary, params):
                                     n=int.from_bytes(pending[:2],"big")
                                     if not 0<n<=65507: raise ValueError("invalid datagram")
                                     if len(pending)<n+2: break
-                                    if peer: radio.sendto(pending[2:2+n],peer)
+                                    frame=bytes(pending[2:2+n])
+                                    responses=camera.handle(frame) if camera else None
+                                    if responses is not None:
+                                        for response in responses: deliver(response)
+                                    elif peer: radio.sendto(frame,peer)
                                     del pending[:2+n]
                     raise RuntimeError("Simulador interrompido ou tempo esgotado")
             finally:
@@ -60,4 +72,4 @@ def run(binary, params):
                 try: proc.wait(5)
                 except subprocess.TimeoutExpired: proc.kill();proc.wait()
 if __name__=="__main__":
-    run(pathlib.Path(sys.argv[1]).resolve(strict=True),pathlib.Path(sys.argv[2]).resolve(strict=True))
+    run(pathlib.Path(sys.argv[1]).resolve(strict=True),pathlib.Path(sys.argv[2]).resolve(strict=True), '--gopro' in sys.argv[3:])

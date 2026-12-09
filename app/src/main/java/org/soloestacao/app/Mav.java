@@ -9,18 +9,21 @@ import java.util.function.Consumer;
 final class Mav {
     static final int HEARTBEAT=0, SYS_STATUS=1, SET_MODE=11, GPS_RAW_INT=24,
         GLOBAL_POSITION_INT=33, COMMAND_LONG=76, COMMAND_ACK=77, HOME_POSITION=242, STATUSTEXT=253;
+    static final int GOPRO_HEARTBEAT=215, GOPRO_SET_REQUEST=218, GOPRO_SET_RESPONSE=219;
     record Frame(int system, int component, int id, ByteBuffer data) {}
     static ByteBuffer le(byte[] bytes) { return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN); }
     static int u(byte b) { return b & 255; }
     static int extra(int id) {
         return switch(id) {
             case 0 -> 50; case 1 -> 124; case 11 -> 89; case 24 -> 24;
+            case 215 -> 101; case 218 -> 17; case 219 -> 162;
             case 33,242 -> 104; case 76 -> 152; case 77 -> 143; case 253 -> 83; default -> -1;
         };
     }
     static int base(int id) {
         return switch(id) {
             case 0 -> 9; case 1 -> 31; case 11 -> 6; case 24 -> 30;
+            case 215 -> 3; case 218 -> 7; case 219 -> 2;
             case 33 -> 28; case 76 -> 33; case 77 -> 3; case 242 -> 52; case 253 -> 51; default -> 0;
         };
     }
@@ -75,6 +78,9 @@ final class Mav {
             p.putShort(28,(short)action.command).put(30,(byte)sys).put(31,(byte)1);
         }
         return encode(seq,255,190,mode?SET_MODE:COMMAND_LONG,p.array());
+    }
+    static byte[] goPro(int seq,int system,int command,int value){
+        return encode(seq,255,190,GOPRO_SET_REQUEST,new byte[]{(byte)system,(byte)GoPro.GIMBAL,(byte)command,(byte)value,0,0,0});
     }
     private Mav() {}
 }

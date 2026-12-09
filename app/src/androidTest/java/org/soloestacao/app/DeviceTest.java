@@ -29,6 +29,24 @@ public class DeviceTest {
         if(v instanceof ViewGroup){var g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){Button b=find(g.getChildAt(i),label);if(b!=null)return b;}}
         return null;
     }
+    // Only the instrumented test activity is presented over the lock screen on a bench phone.
+    static void awaitBenchFocus(Instrumentation inst,MainActivity a)throws Exception{
+        inst.runOnMainSync(()->showBench(a));
+        long end=SystemClock.elapsedRealtime()+8000,since=0;
+        while(SystemClock.elapsedRealtime()<end){
+            var focused=new java.util.concurrent.atomic.AtomicBoolean();
+            inst.runOnMainSync(()->focused.set(a.hasWindowFocus()));
+            long t=SystemClock.elapsedRealtime();if(focused.get()){if(since==0)since=t;if(t-since>=400)return;}else since=0;
+            Thread.sleep(40);
+        }
+        fail("O Android não apresentou a atividade de teste.");
+    }
+    static void showBench(MainActivity a){
+        if(android.os.Build.VERSION.SDK_INT>=27){a.setShowWhenLocked(true);a.setTurnScreenOn(true);}
+        a.getWindow().getDecorView().setKeepScreenOn(true);
+        a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+            android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     static void preview(MainActivity a,String name,int w,int h){
         // Render only the app view and omit the device's system bars and notifications.
         View v=a.root;
@@ -82,6 +100,35 @@ public class DeviceTest {
         });inst.waitForIdleSync();inst.runOnMainSync(()->{
             assertEquals(9,a.demo.flight.mode);assertNull(a.link);assertNull(a.wifi);
         });}finally{inst.runOnMainSync(a::finish);}
+    }
+    @Test public void captureWithoutFlightControls()throws Exception{
+        MainActivity a=(MainActivity)inst.startActivitySync(new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            awaitBenchFocus(inst,a);
+            inst.runOnMainSync(()->{a.startSim(false);find(a.root,"Ver câmera").performClick();find(a.root,"Tirar foto").performClick();});
+            waitCamera(a,()->a.demo.photos==1 && a.demo.flight.camera.can(GoPro.Action.START,a.now()));
+            inst.runOnMainSync(()->{assertFalse(a.demo.flight.enabled);assertFalse(a.demo.flight.armed);find(a.root,"Iniciar gravação").performClick();});
+            waitCamera(a,()->a.demo.filming && "Parar gravação".contentEquals(a.record.getText()));
+            inst.runOnMainSync(()->{
+                assertEquals("Gravando",a.camState.getText().toString());assertFalse(a.shutter.isEnabled());
+                preview(a,"gopro-recording",1080,1920);
+                int[] rec=new int[2],nav=new int[2];a.record.getLocationInWindow(rec);a.nav.getLocationInWindow(nav);
+                assertTrue("Gravação visível sem rolar",rec[1]+a.record.getHeight()<=nav[1]);find(a.root,"Ver posição").performClick();
+                assertEquals("Gravando",a.camState.getText().toString());
+                find(a.root,"Parar gravação").performClick();
+            });
+            waitCamera(a,()->!a.demo.filming && a.demo.flight.camera.notice.contains("encerrada"));
+            inst.runOnMainSync(()->{assertEquals(1,a.demo.photos);assertNull(a.link);assertNull(a.video);});
+        }finally{inst.runOnMainSync(a::finish);}
+    }
+    void waitCamera(MainActivity a,java.util.function.BooleanSupplier condition)throws Exception{
+        long end=SystemClock.elapsedRealtime()+5000;
+        while(SystemClock.elapsedRealtime()<end){
+            var ok=new java.util.concurrent.atomic.AtomicBoolean();
+            inst.runOnMainSync(()->{a.refresh();ok.set(condition.getAsBoolean());});
+            if(ok.get())return;Thread.sleep(80);
+        }
+        inst.runOnMainSync(()->{var cam=a.demo.flight.camera;fail("Simulação: photos="+a.demo.photos+" mode="+cam.mode+" phase="+cam.phase+" notice="+cam.notice+" state="+cam.state(a.now()));});
     }
     @Test public void landscapeAndNightPanel(){
         var intent=new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
