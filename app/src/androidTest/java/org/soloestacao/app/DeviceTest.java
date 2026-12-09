@@ -29,37 +29,78 @@ public class DeviceTest {
         if(v instanceof ViewGroup){var g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){Button b=find(g.getChildAt(i),label);if(b!=null)return b;}}
         return null;
     }
-    void panelPreview(MainActivity a){
+    static void preview(MainActivity a,String name,int w,int h){
         // Render only the app view and omit the device's system bars and notifications.
         View v=a.root;
-        int w=v.getWidth(),h=v.getHeight();
-        if(w<=0 || h<=0){
-            w=a.dp(393);h=a.dp(852);
+
+        {
             v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
             v.layout(0,0,w,h);
         }
         var bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         v.draw(new Canvas(bmp));
-        try(var out=new FileOutputStream(new File(a.getCacheDir(),"demo-panel.png"))){
+        try(var out=new FileOutputStream(new File(a.getCacheDir(),name+".png"))){
             bmp.compress(Bitmap.CompressFormat.PNG,100,out);
         }catch(IOException e){throw new AssertionError(e);}finally{bmp.recycle();}
+    }
+    static void png(MainActivity a,Bitmap b,String name){
+        try(var out=new FileOutputStream(new File(a.getCacheDir(),name+".png"))){b.compress(Bitmap.CompressFormat.PNG,100,out);}
+        catch(IOException error){throw new AssertionError(error);}finally{b.recycle();}
+    }
+    static void identity(MainActivity a){
+        Bitmap icon=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);var c=new Canvas(icon);
+        var drawable=a.getDrawable(R.drawable.ic_solo);drawable.setBounds(0,0,512,512);drawable.draw(c);png(a,icon,"icon-512");
+        Bitmap banner=Bitmap.createBitmap(1024,500,Bitmap.Config.ARGB_8888);c=new Canvas(banner);c.drawColor(FlightDial.BLACK);
+        var p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);p.setColor(FlightDial.INK);p.setTextSize(66);
+        p.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));c.drawText("Solo Estação",54,241,p);
+        p.setTextSize(29);p.setColor(FlightDial.SECOND);c.drawText("Controle de voo para o 3DR Solo",57,305,p);
+        c.save();c.translate(752,245);c.scale(2.55f,2.55f);new FlightDial(a).aircraft(c);c.restore();png(a,banner,"feature-1024");
     }
     @Test public void demoAndCancelNeverConnect(){
         Intent intent=new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         MainActivity a=(MainActivity)inst.startActivitySync(intent);
         try{inst.runOnMainSync(()->{
-            find(a.root,"Conexão").performClick();find(a.root,"Iniciar demonstração").performClick();
-            assertEquals("DEMO",a.badge.getText().toString());assertEquals("Loiter",a.hero.getText().toString());
+            preview(a,"offline",1080,1920);identity(a);
+            find(a.root,"Abrir simulador").performClick();
+            a.dialog.getListView().performItemClick(null,1,1);
         });inst.waitForIdleSync();inst.runOnMainSync(()->{
-            panelPreview(a);
+            assertEquals("Simulador",a.badge.getText().toString());assertEquals("Loiter",a.hero.getText().toString());
+        });inst.waitForIdleSync();inst.runOnMainSync(()->{
+            preview(a,"demo-panel",1080,1920);
+            assertEquals("22 m",a.values[3].getText().toString());
+            find(a.root,"Mais dados").performClick();assertEquals(View.VISIBLE,a.extra.getVisibility());
+            assertTrue(a.detail.getText().toString().contains("14 satélites"));
+            assertTrue(a.detail.getText().toString().contains("Wi-Fi do rádio —"));
+            preview(a,"telemetry",1080,1920);
+            find(a.root,"Menos dados").performClick();
             find(a.root,"Comandos").performClick();find(a.root,"Habilitar comandos").performClick();
-            find(a.root,"Pousar aqui").performClick();assertTrue(a.dialog.isShowing());
+            preview(a,"commands",1080,1920);find(a.root,"Pousar aqui").performClick();assertTrue(a.dialog.isShowing());
             a.dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();
         });inst.waitForIdleSync();inst.runOnMainSync(()->{
             assertEquals(5,a.demo.flight.mode);
             find(a.root,"Pousar aqui").performClick();a.dialog.getButton(-1).performClick();
         });inst.waitForIdleSync();inst.runOnMainSync(()->{
             assertEquals(9,a.demo.flight.mode);assertNull(a.link);assertNull(a.wifi);
+        });}finally{inst.runOnMainSync(a::finish);}
+    }
+    @Test public void landscapeAndNightPanel(){
+        var intent=new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        MainActivity a=(MainActivity)inst.startActivitySync(intent);
+        try{inst.runOnMainSync(()->{
+            var res=a.getResources();var saved=new android.content.res.Configuration(res.getConfiguration());
+            var changed=new android.content.res.Configuration(saved);
+            try{
+                changed.screenWidthDp=820;changed.screenHeightDp=380;changed.orientation=android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+                changed.uiMode=(changed.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                changed.fontScale=1.20f;res.updateConfiguration(changed,res.getDisplayMetrics());
+                a.startSim(true);preview(a,"landscape-night",a.dp(820),a.dp(380));
+                assertTrue(a.rail);assertTrue(a.dark);assertEquals("Loiter",a.hero.getText().toString());assertTrue(a.plot.getWidth()>0);
+                assertTrue(find(a.root,"Comandos").getWidth()>=a.dp(48));assertTrue(find(a.root,"Conexão").getHeight()>=a.dp(48));
+                changed.screenWidthDp=390;changed.screenHeightDp=700;changed.orientation=android.content.res.Configuration.ORIENTATION_PORTRAIT;
+                changed.uiMode=(changed.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|android.content.res.Configuration.UI_MODE_NIGHT_NO;
+                changed.fontScale=1;res.updateConfiguration(changed,res.getDisplayMetrics());a.screen();preview(a,"day-panel",1080,1920);
+                assertFalse(a.dark);assertFalse(a.rail);
+            }finally{res.updateConfiguration(saved,res.getDisplayMetrics());}
         });}finally{inst.runOnMainSync(a::finish);}
     }
     byte[] unpack(String hex){

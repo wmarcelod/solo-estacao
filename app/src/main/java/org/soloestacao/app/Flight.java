@@ -21,7 +21,7 @@ final class Flight {
             return switch(this){
                 case RTL -> "Modo RTL confirmado. Acompanhe o retorno pelo rádio.";
                 case LAND -> "Modo Land confirmado. Acompanhe a descida até o desarme.";
-                case TAKEOFF -> "Subida confirmada pela altitude. Alvo de decolagem: 3 m.";
+                case TAKEOFF -> "O Solo está subindo para 3 m.";
                 case ARM -> "Motores armados, conforme a telemetria.";
                 case HOLD -> "Modo Loiter confirmado pelo piloto automático.";
                 case GUIDED -> "Modo Guided confirmado pelo piloto automático.";
@@ -32,6 +32,8 @@ final class Flight {
     long beat=-1,gps=-1,power=-1,position=-1, since, armedHere=-1,statusTime=-1;
     double alt,speed,voltage,lat,lon; int heading=-1;
     boolean armed,enabled;
+    final Track track=new Track();
+    long armTime=-1; int hdopRaw=65535;
     String notice="Aguardando telemetria.", status="";
     Action pending;
     static boolean fresh(long stamp,long now,long max) {return stamp>=0 && now>=stamp && now-stamp<max;}
@@ -39,7 +41,7 @@ final class Flight {
     void lock() {enabled=false;pending=null;armedHere=-1;}
     void tick(long t) {
         if(beat>=0 && !linked(t)) {
-            lock(); beat=gps=position=power=statusTime=-1; system=-1; mode=-1; armed=false; status="";
+            lock(); track.reset();armTime=-1;beat=gps=position=power=statusTime=-1; system=-1; mode=-1; armed=false; status="";
             notice="Sinal perdido. Comandos bloqueados. Use o rádio.";
         }
         if(pending!=null && !fresh(since,t,pending==Action.TAKEOFF?18000:6000)) {
@@ -56,14 +58,16 @@ final class Flight {
         tick(t);
         if(system<0) {
             if(!aircraft(f)) return;
-            system=f.system(); notice="Telemetria recebida. Controle bloqueado.";
+            system=f.system(); notice="Comandos bloqueados.";
         }
         if(f.system()!=system || f.component()!=1) return;
         ByteBuffer b=f.data();
         switch(f.id()) {
             case HEARTBEAT -> {
                 if(!aircraft(f))return;
-                beat=t; mode=b.getInt(0); armed=(u(b.get(6))&128)!=0; state=u(b.get(7));
+                boolean nextArmed=(u(b.get(6))&128)!=0;
+                if(beat>=0 && !armed && nextArmed)armTime=t;else if(!nextArmed)armTime=-1;
+                beat=t; mode=b.getInt(0); armed=nextArmed; state=u(b.get(7));
                 if(!armed || mode!=4)armedHere=-1;
                 if(pending==Action.ARM && armed) {if(mode==4)armedHere=t; confirmed();}
                 else if(pending!=null && pending.mode==mode && mode>=0) confirmed();
@@ -73,11 +77,13 @@ final class Flight {
                 voltage=mv==65535?Double.NaN:mv/1000.; battery=b.get(30);
                 if(battery>100)battery=-1; power=t;
             }
-            case GPS_RAW_INT -> {fix=u(b.get(28)); sats=u(b.get(29));gps=t;}
+            case GPS_RAW_INT -> {fix=u(b.get(28)); sats=u(b.get(29));hdopRaw=Short.toUnsignedInt(b.getShort(20));gps=t;}
+            case HOME_POSITION -> track.home(b.getInt(0)/1e7,b.getInt(4)/1e7);
             case GLOBAL_POSITION_INT -> {
                 alt=b.getInt(16)/1000.; lat=b.getInt(4)/1e7;lon=b.getInt(8)/1e7;
                 speed=Math.hypot(b.getShort(20),b.getShort(22))/100.;
                 int h=Short.toUnsignedInt(b.getShort(26));heading=h>=36000?-1:h/100;position=t;
+                if(fresh(gps,t,5000) && fix>=3)track.point(lat,lon,t);
                 if(pending==Action.TAKEOFF && armed && mode==4 && alt>=2.5)confirmed();
             }
             case COMMAND_ACK -> {

@@ -18,6 +18,10 @@ O envio começa bloqueado. Não há fila persistente, repetição automática, a
 
 Guided pelo app prepara uma decolagem a partir do solo. Armar exige Guided, estado de espera, GPS 3D, bateria recente de pelo menos 25%, posição recente, velocidade horizontal até 0,8 m/s e altitude relativa próxima ao solo (até 1 m em módulo). A decolagem exige ainda armamento confirmado pelo próprio app nos últimos 30 s. Esses filtros são verificações do aplicativo. As verificações do firmware também se aplicam. O comando de pouso permanece disponível com motores armados e HEARTBEAT recente mesmo se a leitura de GPS ou bateria ficar indisponível. Use o rádio se o celular perder o enlace.
 
+## Origem e sinal
+
+A vista local usa GLOBAL_POSITION_INT para a posição e o rumo da aeronave. O ponto de retorno só é exibido quando chega HOME_POSITION. A distância é horizontal. A trilha recente fica na memória e não contém mapas de terceiros. O valor de sinal vem do Android quando a rede Wi-Fi informa RSSI. Ele descreve o trecho entre telefone e rádio. O estado do enlace com o piloto automático é acompanhado pelos HEARTBEAT recebidos.
+
 ## Câmera
 
 A tela abre uma conexão TCP com `10.1.1.1:5502` e escuta H.264 em RTP na porta UDP **5600**, payload 96. O rádio usa a conexão TCP para identificar o destino do vídeo. O receptor trata NALs simples, STAP-A e FU-A, descarta imagens incompletas e aguarda outro quadro-chave quando perde pacotes. O decodificador usa a API MediaCodec do Android. Fechar a câmera libera as portas. Firmware com endereço, serviço ou protocolo de vídeo alterado pode exigir adaptação.

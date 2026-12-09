@@ -15,6 +15,15 @@ public class StationTest {
     void feed(Flight f,long t,String... names){for(String name:names){byte[] a=b(name);Mav.read(a,a.length,x->f.accept(x,t));}}
     Flight ready(long t){Flight f=new Flight();feed(f,t,"v1.standby","v1.gps","v1.power","v1.ground");f.enabled=true;return f;}
     @Test public void allCommandsMatchIndependentEncoder(){for(var a:Flight.Action.values())assertArrayEquals(b(a.name()),Mav.action(0,7,a));}
+    @Test public void authoritativeHomeOnlyAndLossClearsTrack(){for(String v:List.of("v1.","v2.")){
+        Flight f=new Flight();feed(f,0,v+"hb",v+"gps",v+"pos");assertFalse(f.track.home);assertEquals(1,f.track.used);
+        feed(f,1,v+"home");assertTrue(f.track.home);assertEquals(-22.0001,f.track.homeLat,.000001);
+        assertEquals(15.2,Track.distance(f.lat,f.lon,f.track.homeLat,f.track.homeLon),.3);
+        f.tick(3500);assertFalse(f.track.home);assertEquals(0,f.track.used);}}
+    @Test public void noFalseFlightTimerForMidairReconnect(){Flight f=new Flight();feed(f,0,"v1.hb");assertEquals(-1,f.armTime);
+        feed(f,1,"v1.standby");feed(f,1001,"v1.armed");assertEquals(1001,f.armTime);feed(f,2000,"v1.standby");assertEquals(-1,f.armTime);}
+    @Test public void trackUsesShortDistanceAcrossDateline(){assertEquals(222.4,Track.distance(0,179.999,0,-179.999),.5);
+        assertEquals(222.4,Track.east(0,-179.999,0,179.999),.5);}
     @Test public void parsesBothDialectsAndUnits(){
         for(String v:List.of("v1.","v2.")){Flight f=new Flight();feed(f,5,v+"hb",v+"gps",v+"power",v+"pos");
             assertEquals(7,f.system);assertEquals(5,f.mode);assertTrue(f.armed);assertEquals(3,f.fix);assertEquals(15,f.sats);
@@ -49,6 +58,13 @@ public class StationTest {
     @Test public void landingInterruptsPendingClimb(){Flight f=ready(0);f.request(ARM,1);feed(f,2,"v1.armed");f.request(TAKEOFF,3);assertNotNull(f.request(LAND,4));}
     @Test public void demoRunsOffline(){Demo d=new Demo();d.step(0);d.flight.enabled=true;d.apply(LAND,1);for(int i=1;i<10;i++)d.step(1000*i);
         assertFalse(d.flight.armed);assertEquals(0,d.flight.alt,0);}
+    @Test public void groundedSimulatorCanLaunchAndLand(){Demo d=new Demo(false);d.step(0);d.flight.enabled=true;
+        d.apply(GUIDED,1);d.apply(ARM,2);d.apply(TAKEOFF,3);for(int i=1;i<=4;i++)d.step(i*1000);
+        assertTrue(d.flight.armed);assertEquals(3,d.flight.alt,.01);d.apply(LAND,4100);d.step(5100);d.step(6100);
+        assertFalse(d.flight.armed);}
+    @Test public void demoReturnTravelsBeforeDescending(){Demo d=new Demo(true);d.step(0);d.flight.enabled=true;
+        d.apply(RTL,1);d.step(1001);assertEquals(12.4,d.flight.alt,.01);assertTrue(d.flight.speed>3.9);
+        for(int i=2;i<20;i++)d.step(i*1000L+1);assertEquals(0,d.east,.06);assertEquals(0,d.north,.06);assertFalse(d.flight.armed);}
     @Test public void udpRepliesToLearnedSourceAndRelocks()throws Exception{
         InetAddress ip=InetAddress.getByName("127.0.0.1");AtomicLong t=new AtomicLong(1);
         try(var station=new DatagramSocket(0,ip);var radio=new DatagramSocket(0,ip);var other=new DatagramSocket(0,ip)){

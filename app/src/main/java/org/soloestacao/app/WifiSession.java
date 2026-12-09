@@ -17,10 +17,18 @@ final class WifiSession implements AutoCloseable {
     private InetAddress localAddress;
     private SoloLink link;
     private boolean closed,registered;
+    volatile int rssi=Integer.MIN_VALUE;
     private final ConnectivityManager.NetworkCallback cb=new ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){
+            synchronized(WifiSession.this){if(n.equals(selected))rememberSignal(c);}
+        }
         @Override public void onLinkPropertiesChanged(Network n,LinkProperties lp){consider(n,lp);}
         @Override public void onLost(Network n){synchronized(WifiSession.this){if(n.equals(selected))lost();}}
     };
+    private void rememberSignal(NetworkCapabilities c){
+        int v=android.os.Build.VERSION.SDK_INT>=29 && c!=null?c.getSignalStrength():Integer.MIN_VALUE;
+        rssi=v>=-126 && v<0?v:Integer.MIN_VALUE;
+    }
     WifiSession(Context ctx,Events events){
         manager=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);this.events=events;
     }
@@ -47,7 +55,8 @@ final class WifiSession implements AutoCloseable {
             n.bindSocket(socket);
             socket.bind(new InetSocketAddress(local,14550));
             link=new SoloLink(new Flight(),socket,InetAddress.getByName(HOST),SystemClock::elapsedRealtime);
-            selected=n;localAddress=local;events.changed(this,link,"Escutando o controle em UDP 14550.");
+            selected=n;localAddress=local;rememberSignal(manager.getNetworkCapabilities(n));
+            events.changed(this,link,"Escutando o controle em UDP 14550.");
             new Thread(link,"solo-telemetria").start();
         } catch(IOException|SecurityException e) {
             if(socket!=null)socket.close();
@@ -60,7 +69,7 @@ final class WifiSession implements AutoCloseable {
         catch(UnknownHostException e){throw new IllegalStateException(e);}
     }
     private void lost(){
-        if(link!=null)link.close();link=null;selected=null;
+        if(link!=null)link.close();link=null;selected=null;rssi=Integer.MIN_VALUE;
         events.changed(this,null,"Wi-Fi do controle desconectado. Use o rádio.");
     }
     public synchronized void close(){

@@ -15,6 +15,7 @@ for name, lib in (("v1", v1), ("v2", v2)):
     put("gcs", m.heartbeat_encode(6, 8, 0, 0, 0))
     put("gps", m.gps_raw_int_encode(0, 3, 0, 0, 0, 0, 0, 0, 0, 15))
     put("pos", m.global_position_int_encode(999, -220000000, -480000000, 900000, 12340, 300, 400, 0, 4250))
+    put("home", m.home_position_encode(-220001000,-480001000,900000,0,0,0,[1,0,0,0],0,0,0))
     put("ground", m.global_position_int_encode(999, 10, 20, 900000, 0, 0, 0, 0, 4250))
     put("power", m.sys_status_encode(0, 0, 0, 100, 15700, 400, 87, 0, 0, 0, 0, 0, 0))
     put("unknownPower", m.sys_status_encode(0, 0, 0, 100, 65535, -1, -1, 0, 0, 0, 0, 0, 0))

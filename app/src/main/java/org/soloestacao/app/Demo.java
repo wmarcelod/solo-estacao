@@ -7,19 +7,29 @@ final class Demo {
     final Flight flight=new Flight();
     int mode=5;
     boolean armed=true, climbing=false;
-    double alt=12.4;
+    double alt=12.4, north, east, vn, ve, heading=42;
     long prev=-1;
+    Demo(){this(true);}
+    Demo(boolean flying){armed=flying;alt=flying?12.4:0;mode=flying?5:0;north=flying?18:0;east=flying?12:0;}
     void step(long now) {
         double dt=prev<0?0:Math.min(1,(now-prev)/1000.0);prev=now;
-        if(mode==9 || mode==6) {alt=Math.max(0,alt-2*dt);if(alt==0)armed=false;}
+        double distance=Math.hypot(north,east);vn=ve=0;
+        if(mode==6 && distance>.05 && dt>0){
+            double step=Math.min(distance,4*dt);
+            vn=-north/distance*step/dt;ve=-east/distance*step/dt;north+=vn*dt;east+=ve*dt;
+            heading=(Math.toDegrees(Math.atan2(ve,vn))+360)%360;
+        }else if(mode==9 || (mode==6 && distance<=.05)) {alt=Math.max(0,alt-2*dt);if(alt==0)armed=false;}
         else if(climbing) {alt=Math.min(3,alt+1.3*dt);if(alt>=3)climbing=false;}
         ByteBuffer h=Mav.le(new byte[9]);h.putInt(mode).put((byte)2).put((byte)3)
             .put((byte)(armed?129:1)).put((byte)(armed?4:3)).put((byte)3);
         feed(0,h,now);
         ByteBuffer s=Mav.le(new byte[31]);s.putShort(14,(short)15720).put(30,(byte)78);feed(1,s,now);
-        ByteBuffer g=Mav.le(new byte[30]);g.put(28,(byte)3).put(29,(byte)14);feed(24,g,now);
-        ByteBuffer p=Mav.le(new byte[28]);p.putInt(4,-220000000).putInt(8,-480000000)
-            .putInt(16,(int)(alt*1000)).putShort(26,(short)4200);feed(33,p,now);
+        ByteBuffer g=Mav.le(new byte[30]);g.putShort(20,(short)85).put(28,(byte)3).put(29,(byte)14);feed(24,g,now);
+        ByteBuffer home=Mav.le(new byte[52]);home.putInt(0,-220000000).putInt(4,-480000000);feed(242,home,now);
+        ByteBuffer p=Mav.le(new byte[28]);p.putInt(4,-220000000+(int)(north*1e7/111320))
+            .putInt(8,-480000000+(int)(east*1e7/(111320*Math.cos(Math.toRadians(22)))))
+            .putInt(16,(int)(alt*1000)).putShort(20,(short)Math.round(vn*100)).putShort(22,(short)Math.round(ve*100))
+            .putShort(26,(short)Math.round(heading*100));feed(33,p,now);
     }
     void apply(Flight.Action a,long now) {
         if(flight.request(a,now)==null)return;

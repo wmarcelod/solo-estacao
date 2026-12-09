@@ -13,13 +13,20 @@ import java.util.EnumMap;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    static final int BG=0xff10191e, PANEL=0xff19292e, EDGE=0xff345057, INK=0xffedf5f2,
-        MUTED=0xffb1c4c4, MINT=0xff83e8c6, GOLD=0xffffc386;
+    int BG, PANEL, EDGE, INK, MUTED, ACCENT, GOLD;
+    boolean dark,panelActive,rail;
+    FlightDial dial;
+    TrackView plot; boolean expanded;
+    LinearLayout extra;
+    String cameraNote="";
+    LinearLayout navShell;
+    TextView detail;
+    static final String OFF="Conecte o celular à rede SoloLink do rádio.";
     static final String LAN="android.permission.ACCESS_LOCAL_NETWORK";
     final Handler handler=new Handler(Looper.getMainLooper());
     final Flight empty=new Flight();
     WifiSession wifi; SoloLink link; Demo demo;
-    String networkInfo="Conecte o celular ao Wi-Fi SoloLink do rádio.";
+    String networkInfo=OFF;
     int tab;
     LinearLayout root,body,nav;
     TextView badge,hero,sub,feedback,report,airframe;
@@ -65,24 +72,35 @@ public final class MainActivity extends Activity {
         TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);
         if(bold)v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return v;
     }
-    void key(LinearLayout l,String name){TextView v=text(name,11,MINT,true);v.setLetterSpacing(.12f);l.addView(v);}
     void gap(LinearLayout l,int h){View v=new View(this);l.addView(v,1,dp(h));}
     void wide(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
-    void spacer(LinearLayout l){l.addView(new View(this),dp(8),1);}
-    LinearLayout box(LinearLayout parent){
-        LinearLayout b=col();b.setBackground(shape(PANEL,EDGE,14));pad(b,16,14);parent.addView(b);return b;
+    void spacer(LinearLayout l){l.addView(new View(this),dp(12),1);}
+    void rule(LinearLayout l){View v=new View(this);v.setBackgroundColor(EDGE);l.addView(v,-1,dp(1));}
+    void heading(LinearLayout l,String s){TextView v=text(s,25,INK,true);l.addView(v);gap(l,10);}
+    void section(LinearLayout l,String s){gap(l,18);l.addView(text(s,17,INK,true));gap(l,6);rule(l);}
+    LinearLayout box(LinearLayout parent){LinearLayout c=col();parent.addView(c);return c;}
+    android.graphics.drawable.Drawable touch(int base,int stroke,int radius){
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(dark?0x48ffffff:0x28000000),shape(base,stroke,radius),null);
     }
-    Button button(String label,boolean accent,Runnable click){
-        Button b=new Button(this);b.setText(label);b.setTextSize(14);b.setAllCaps(false);b.setMinWidth(0);
-        b.setMinHeight(dp(48));b.setTextColor(accent?BG:INK);b.setBackground(shape(accent?MINT:PANEL,accent?0:EDGE,10));pad(b,10,6);
-        b.setOnClickListener(v->click.run());return b;
+    Button button(String label,boolean primary,Runnable click){
+        Button b=new Button(this);b.setText(label);b.setTextSize(15);b.setAllCaps(false);b.setMinWidth(0);
+        b.setMinHeight(dp(48));b.setTextColor(primary?(dark?0xff18201b:0xffffffff):INK);
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setStateListAnimator(null);
+        b.setBackground(touch(primary?INK:BG,primary?0:EDGE,5));pad(b,12,6);b.setOnClickListener(v->click.run());return b;
     }
-    void page(int i){showCamera=false;tab=i;screen();}
+    Button lineButton(String s,Runnable run){
+        Button b=button(s,false,run);b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);b.setBackground(touch(BG,0,0));pad(b,2,6);return b;
+    }
+    void page(int i){if(i!=tab)showCamera=false;tab=i;screen();}
+    void colors(){
+        dark=(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        BG=dark?0xff171c1a:0xfff6f5ef;PANEL=dark?0xff262d28:0xffebece4;EDGE=dark?0xff424b43:0xffcccfc3;
+        INK=dark?0xfff4f4e9:0xff202722;MUTED=dark?0xffbbc2b8:0xff516055;ACCENT=dark?0xffbdd7b7:0xff36533b;
+        GOLD=dark?0xfff2bb53:0xff775017;
+    }
     void screen(){
-        stopVideo();
-        actions.clear();enable=null;feedback=report=airframe=hero=sub=null;chart=null;
-        java.util.Arrays.fill(values,null);
-        root=col();root.setBackgroundColor(BG);setContentView(root);
+        colors();stopVideo();actions.clear();enable=null;feedback=report=airframe=hero=sub=detail=null;chart=null;dial=null;plot=null;extra=null;
+        java.util.Arrays.fill(values,null);root=col();root.setBackgroundColor(BG);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,in)->{
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets s=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -90,72 +108,81 @@ public final class MainActivity extends Activity {
             }else v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());
             return in;
         });
-        if(Build.VERSION.SDK_INT<30)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        else getWindow().setDecorFitsSystemWindows(false);
-        LinearLayout head=row();pad(head,18,12);root.addView(head);
-        ImageView icon=new ImageView(this);icon.setImageResource(org.soloestacao.app.R.drawable.ic_solo);head.addView(icon,dp(34),dp(34));spacer(head);
-        wide(head,text("Solo Estação",21,INK,true));
-        badge=text("",11,MINT,true);pad(badge,10,6);head.addView(badge);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        body=col();pad(body,18,8);scroll.addView(body);
-        if(tab==0)panel();else if(tab==1)controls();else connection();
+        if(Build.VERSION.SDK_INT<30)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        else {getWindow().setDecorFitsSystemWindows(false);WindowInsetsController ctl=getWindow().getInsetsController();
+            if(ctl!=null){int flag=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;ctl.setSystemBarsAppearance(dark?0:flag,flag);}}
+        LinearLayout head=row();pad(head,18,8);root.addView(head);
+        ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.ic_solo);head.addView(icon,dp(30),dp(30));spacer(head);
+        wide(head,text("Solo Estação",19,INK,true));badge=text("",13,MUTED,true);head.addView(badge);rule(root);
+        rail=getResources().getConfiguration().screenWidthDp>=600;
+        LinearLayout shell=row();shell.setGravity(Gravity.TOP);root.addView(shell,new LinearLayout.LayoutParams(-1,0,1));
+        if(rail){nav=col();pad(nav,8,10);shell.addView(nav,dp(128),-1);navigation();View div=new View(this);div.setBackgroundColor(EDGE);shell.addView(div,dp(1),-1);}
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);shell.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        body=col();pad(body,rail?30:20,16);scroll.addView(body);
+        synchronized(guard()){panelActive=f().linked(now()) || demo!=null;}
+        if(tab==0){if(panelActive)panel();else firstUse();}else if(tab==1)controls();else connection();
         gap(body,18);
-        nav=row();pad(nav,12,8);nav.setBackgroundColor(BG);root.addView(nav);
-        String[] tabs={"Painel","Comandos","Conexão"};
-        for(int i=0;i<3;i++){final int k=i;if(i>0)spacer(nav);wide(nav,button(tabs[i],tab==i,()->page(k)));}
+        if(!rail){rule(root);nav=row();pad(nav,10,3);root.addView(nav);navigation();}
         refresh();
     }
-    void title(String small,String big){key(body,small);gap(body,3);body.addView(text(big,29,INK,true));gap(body,14);}
-    void panel(){
-        title("ESTAÇÃO DE SOLO  /  01","Painel de voo");
-        LinearLayout h=box(body);key(h,"MODO DO PILOTO AUTOMÁTICO");
-        hero=text("—",35,INK,true);h.addView(hero);sub=text("",14,MUTED,false);h.addView(sub);
-        gap(h,12);chart=new Trend();h.addView(chart,-1,dp(54));h.addView(text("Altitude relativa  ·  últimos 60 segundos",12,MUTED,false));
-        gap(body,8);
-        body.addView(button(showCamera?"Fechar câmera":"Abrir câmera do Solo",false,()->{
-            if(!showCamera && (demo!=null || link==null)){toast("Conecte ao Wi-Fi do rádio para abrir o vídeo.");return;}
-            showCamera=!showCamera;screen();
-        }));
-        if(showCamera)camera();
-        String[] names={"Altitude relativa","Velocidade no solo","Bateria","GPS","Rumo","Tensão"};
-        for(int i=0;i<6;i+=2){
-            gap(body,8);LinearLayout r=row();body.addView(r);
-            for(int j=i;j<i+2;j++){
-                if(j>i)spacer(r);
-                LinearLayout c=col();pad(c,14,12);c.setBackground(shape(PANEL,0,12));wide(r,c);
-                c.addView(text(names[j],13,MUTED,false));values[j]=text("—",22,INK,true);c.addView(values[j]);
-            }
+    void navigation(){
+        String[] tabs={"Voo","Comandos","Conexão"};
+        for(int i=0;i<3;i++){final int k=i;LinearLayout slot=col();slot.setGravity(Gravity.CENTER);
+            if(rail){nav.addView(slot,-1,-2);gap(nav,8);}else wide(nav,slot);
+            Button b=button(tabs[i],false,()->page(k));b.setTextSize(14);if(rail)pad(b,3,6);b.setSelected(tab==i);
+            b.setBackground(touch(tab==i?PANEL:BG,0,5));b.setTextColor(tab==i?INK:MUTED);slot.addView(b,-1,-2);
+            View bar=new View(this);bar.setBackgroundColor(tab==i?ACCENT:BG);slot.addView(bar,dp(25),dp(2));
         }
-        gap(body,10);feedback=text("",14,GOLD,false);body.addView(feedback);
-        gap(body,8);body.addView(button("Abrir conexão",false,()->page(2)));
+    }
+    void firstUse(){
+        heading(body,"Seu 3DR Solo");dial=new FlightDial(this);dial.state(true,-1);body.addView(dial,-1,dp(156));gap(body,18);
+        hero=text(wifi!=null?"Procurando o Solo":"Rádio desconectado",23,INK,true);body.addView(hero);gap(body,5);
+        feedback=text("",15,MUTED,false);body.addView(feedback);gap(body,14);
+        body.addView(button(wifi==null?"Conectar ao rádio":"Ver conexão",true,()->{if(wifi==null)askLan();else page(2);}));
+        section(body,"Sem o drone por perto");body.addView(lineButton("Abrir simulador",this::chooseSim));rule(body);
+    }
+    void panel(){
+        LinearLayout strip=row();strip.setBaselineAligned(false);body.addView(strip);
+        int[] ix={3,0,4,2};String[] labels={"Origem","Altura","Modo","Bateria"};
+        for(int j=0;j<ix.length;j++){int i=ix[j];LinearLayout v=col();wide(strip,v);v.addView(text(labels[j],12,MUTED,false));
+            values[i]=text("—",20,INK,true);values[i].setFontFeatureSettings("tnum");v.addView(values[i]);}
+        hero=values[4];gap(body,8);rule(body);
+        LinearLayout info=row();body.addView(info);sub=text("",13,MUTED,true);wide(info,sub);
+        Button more=lineButton(expanded?"Menos dados":"Mais dados",()->{expanded=!expanded;extra.setVisibility(expanded?View.VISIBLE:View.GONE);
+            ((Button)info.getChildAt(1)).setText(expanded?"Menos dados":"Mais dados");});
+        more.setGravity(Gravity.CENTER);info.addView(more);
+        extra=col();body.addView(extra);extra.setVisibility(expanded?View.VISIBLE:View.GONE);
+        detail=text("",14,MUTED,false);extra.addView(detail);gap(extra,6);
+        chart=new Trend();extra.addView(chart,-1,dp(48));extra.addView(text("Altura nos últimos 60 s",12,MUTED,false));gap(extra,8);
+        if(showCamera)camera();
+        else{plot=new TrackView(this);body.addView(plot,-1,dp(rail?177:248));}
+        LinearLayout tools=row();body.addView(tools);Button cam=lineButton(showCamera?"Ver posição":"Ver câmera",()->{
+            if(demo!=null){toast("A câmera precisa do rádio e da GoPro. A simulação mostra a posição.");return;}
+            cameraNote="";showCamera=!showCamera;screen();});
+        wide(tools,cam);Button cmds=lineButton("Comandos de voo",()->page(1));cmds.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);wide(tools,cmds);rule(body);
+        gap(body,9);feedback=text("",14,MUTED,false);body.addView(feedback);
     }
     void controls(){
-        title("ESTAÇÃO DE SOLO  /  02","Comandos de voo");
-        enable=button("",true,this::toggle);body.addView(enable);gap(body,8);
-        feedback=text("",15,GOLD,false);body.addView(feedback);gap(body,16);
-        key(body,"DURANTE O VOO");gap(body,7);
-        action(Flight.Action.HOLD);action(Flight.Action.RTL);action(Flight.Action.LAND);
-        gap(body,12);key(body,"PREPARAR DECOLAGEM");gap(body,7);
-        action(Flight.Action.GUIDED);action(Flight.Action.ARM);action(Flight.Action.TAKEOFF);
-        gap(body,8);body.addView(text("Toque em um comando indisponível para ver o motivo. A pilotagem pelos sticks continua no rádio.",13,MUTED,false));
+        heading(body,"Comandos");feedback=text("",15,MUTED,false);body.addView(feedback);gap(body,12);
+        enable=button("",true,this::toggle);body.addView(enable);
+        section(body,"Em voo");action(Flight.Action.HOLD);action(Flight.Action.RTL);action(Flight.Action.LAND);
+        section(body,"Decolagem");action(Flight.Action.GUIDED);action(Flight.Action.ARM);action(Flight.Action.TAKEOFF);
     }
     void action(Flight.Action a){
-        Button b=button(a.label,false,()->confirm(a));body.addView(b);gap(body,6);actions.put(a,b);
+        Button b=lineButton(a.label,()->confirm(a));body.addView(b);rule(body);actions.put(a,b);
     }
+    void chooseSim(){
+        dialog=new AlertDialog.Builder(this).setTitle("Simular o Solo").setItems(new String[]{"Começar no solo","Começar em voo"},(d,id)->startSim(id==1)).setNegativeButton("Cancelar",null).show();
+    }
+    void startSim(boolean flying){disconnect();demo=new Demo(flying);demo.step(now());page(0);}
     void connection(){
-        title("ESTAÇÃO DE SOLO  /  03","Conexão");
-        LinearLayout c=box(body);key(c,"RÁDIO  /  SOLOLINK");gap(c,8);
-        report=text("",16,INK,false);c.addView(report);gap(c,8);
-        airframe=text("",13,MUTED,false);c.addView(airframe);
-        gap(body,12);body.addView(button(wifi==null?"Conectar ao Solo":"Encerrar conexão",true,()->{
-            if(wifi!=null){disconnect();screen();}else askLan();
-        }));
-        gap(body,8);body.addView(button("Abrir ajustes de Wi-Fi",false,()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));
-        gap(body,18);key(body,"MODO DE DEMONSTRAÇÃO");gap(body,8);
-        body.addView(text("Explore o painel e experimente os comandos com uma aeronave simulada. Funciona sem rádio e sem internet.",15,MUTED,false));
-        gap(body,10);body.addView(button(demo==null?"Iniciar demonstração":"Sair da demonstração",false,()->{
-            disconnect();if(demo==null){demo=new Demo();demo.step(now());page(0);}else{demo=null;screen();}
-        }));
+        heading(body,"Conexão");section(body,"Rádio SoloLink");report=text("",16,INK,false);pad(report,0,9);body.addView(report);
+        airframe=text("",13,MUTED,false);body.addView(airframe);gap(body,14);
+        body.addView(button(wifi==null?"Conectar ao rádio":"Desconectar",true,()->{if(wifi!=null){disconnect();screen();}else askLan();}));
+        gap(body,5);body.addView(lineButton("Abrir Wi-Fi do Android",()->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS))));
+        section(body,"Simulador");gap(body,8);body.addView(text("Treine uma decolagem ou comece com o Solo já em voo. O rádio fica desligado do app.",15,MUTED,false));
+        gap(body,10);body.addView(button(demo==null?"Abrir simulador":"Encerrar simulação",false,()->{if(demo==null)chooseSim();else{demo=null;disconnect();screen();}}));
+        section(body,"Aplicativo");body.addView(lineButton("Privacidade",()->{dialog=new AlertDialog.Builder(this).setTitle("Privacidade").setMessage("A posição, a bateria e o vídeo vêm do rádio pela rede local. O app usa esses dados na tela. Não grava voos, não usa a localização do celular e não envia os dados para servidores.").setPositiveButton("Fechar",null).show();}));
     }
     void askLan(){
         if(Build.VERSION.SDK_INT>=37 && checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{LAN},7);return;}
@@ -178,21 +205,30 @@ public final class MainActivity extends Activity {
     }
     void disconnect(){
         WifiSession s=wifi;wifi=null;link=null;if(s!=null)s.close();
-        showCamera=false;stopVideo();
-        networkInfo="Conecte o celular ao Wi-Fi SoloLink do rádio.";clearHistory();
+        showCamera=false;cameraNote="";stopVideo();
+        networkInfo=OFF;clearHistory();
     }
     void stopVideo(){videoGeneration++;if(video!=null){video.close();video=null;}}
     void camera(){
-        gap(body,8);LinearLayout c=box(body);key(c,"CÂMERA  /  H.264");gap(c,8);
+        gap(body,8);LinearLayout c=box(body);gap(c,8);
         SurfaceView preview=new SurfaceView(this);
-        int width=getResources().getDisplayMetrics().widthPixels-dp(70);
-        c.addView(preview,-1,Math.min(dp(360),Math.max(dp(100),width*9/16)));
+        FrameLayout stage=new FrameLayout(this);stage.setBackgroundColor(android.graphics.Color.BLACK);
+        c.addView(stage,-1,dp(rail?177:248));
+        stage.addView(preview,new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
+        stage.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+            int w=right-left,h=bottom-top,vw=Math.min(w,h*16/9),vh=vw*9/16;
+            if(vw>0 && (preview.getLayoutParams().width!=vw || preview.getLayoutParams().height!=vh))
+                preview.setLayoutParams(new FrameLayout.LayoutParams(vw,vh,Gravity.CENTER));
+        });
         TextView status=text("Abrindo vídeo…",13,MUTED,false);c.addView(status);
         final int generation=videoGeneration;
         preview.getHolder().addCallback(new SurfaceHolder.Callback(){
             @Override public void surfaceCreated(SurfaceHolder h){
                 if(generation!=videoGeneration || wifi==null)return;
-                video=wifi.video(h.getSurface(),s->runOnUiThread(()->{if(generation==videoGeneration)status.setText(s);}));
+                video=wifi.video(h.getSurface(),s->runOnUiThread(()->{if(generation!=videoGeneration)return;
+                    if(s.startsWith("Sem vídeo") || s.startsWith("Vídeo indisponível") || s.startsWith("Imagem interrompida")){
+                        cameraNote=s;showCamera=false;screen();
+                    }else status.setText(s);}));
                 if(video!=null)new Thread(video,"solo-video").start();
             }
             @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int height){}
@@ -224,38 +260,46 @@ public final class MainActivity extends Activity {
                 refresh();
             }).show();
     }
+    String distanceLabel(double m){return m>=1000?fmt("%.1f km",m/1000):fmt("%.0f m",m);}
     String fmt(String format,Object...args){return String.format(pt,format,args);}
     void refresh(){
         long t=now();if(demo!=null)demo.step(t);
         synchronized(guard()){
             Flight f=f();boolean live=f.linked(t);
             boolean pos=live && Flight.fresh(f.position,t,4000),pwr=live && Flight.fresh(f.power,t,6000),gps=live && Flight.fresh(f.gps,t,5000);
-            String mark=demo!=null?"DEMO":live?"AO VIVO":wifi!=null?"BUSCANDO":"OFFLINE";
-            badge.setText(mark);badge.setTextColor(demo!=null?GOLD:live?MINT:MUTED);badge.setBackground(shape(PANEL,EDGE,18));
+            boolean active=live||demo!=null;
+            if(tab==0 && panelActive!=active){screen();return;}
+            String mark=demo!=null?"Simulador":live?"Conectado":wifi!=null?"Buscando rádio":"Sem conexão";
+            badge.setText(mark);badge.setTextColor(demo!=null?GOLD:live?ACCENT:MUTED);
             if(lastSample<0 || t-lastSample>=1000){
                 history[cursor]=pos?(float)f.alt:Float.NaN;cursor=(cursor+1)%history.length;lastSample=t;
                 if(chart!=null)chart.invalidate();
             }
-            if(hero!=null){
-                hero.setText(live?Flight.modeName(f.mode):"Sem sinal");
-                String motors=f.armed?"Motores armados":"Motores desarmados";
-                String aircraft=demo!=null?"Aeronave simulada":"Solo #"+f.system;
-                String summary=f.state>=5?"Alerta do piloto automático · "+motors:motors+"  ·  "+aircraft;
-                sub.setText(live?summary:wifi==null?"Conecte o rádio ou abra a demonstração.":networkInfo);
-                values[0].setText(pos?fmt("%.1f m",f.alt):"—");values[1].setText(pos?fmt("%.1f m/s",f.speed):"—");
-                values[2].setText(pwr && f.battery>=0?f.battery+"%":"—");
-                values[3].setText(gps?(f.fix>=3?"3D":"Sem fix 3D")+(f.sats<255?" · "+f.sats+" sat":""):"—");
-                values[4].setText(pos && f.heading>=0?f.heading+"°":"—");
-                values[5].setText(pwr && !Double.isNaN(f.voltage)?fmt("%.1f V",f.voltage):"—");
+            if(hero!=null && panelActive && tab==0){
+                hero.setText(Flight.modeName(f.mode));sub.setText(f.state>=5?"Alerta do piloto":f.armed?"Motores armados":"Motores desarmados");
+                boolean valid=pos&&gps&&f.fix>=3&&Track.valid(f.lat,f.lon);
+                if(plot!=null)plot.accept(f,valid);
+                values[0].setText(pos?fmt("%.1f m",f.alt):"—");
+                values[2].setText(pwr && f.battery>=0?fmt("%d%%",f.battery):"—");
+                values[3].setText(valid&&f.track.home?distanceLabel(Track.distance(f.track.homeLat,f.track.homeLon,f.lat,f.lon)):"—");
+                String gpsInfo=gps?(f.fix>=3?"GPS 3D":"Sem GPS 3D")+(f.sats<255?fmt(" · %d satélites",f.sats):""):"Sem leitura de GPS";
+                long sec=f.armTime<0?-1:(t-f.armTime)/1000;
+                String dur=sec<0?"—":fmt("%02d min %02d s",sec/60,sec%60);
+                String speed=pos?fmt("%.1f m/s",f.speed):"—";
+                String volts=pwr && !Double.isNaN(f.voltage)?fmt("%.1f V",f.voltage):"—";
+                String hdop=gps&&f.hdopRaw>0&&f.hdopRaw<65535?fmt("%.2f",f.hdopRaw/100.):"—";
+                String signal=wifi!=null && wifi.rssi!=Integer.MIN_VALUE?fmt("%d dBm",wifi.rssi):"—";
+                detail.setText(gpsInfo+fmt("    HDOP %s",hdop)+"\nVelocidade "+speed+"    Bateria "+volts+"\nWi-Fi do rádio "+signal+"\nMotores armados há "+dur+
+                    (demo==null?fmt("\nÚltima telemetria há %.1f s",(t-f.beat)/1000.):""));
             }
-            if(feedback!=null)feedback.setText((Flight.fresh(f.statusTime,t,8000) && !f.status.isEmpty()?f.status+"\n":"")+
-                (link!=null || demo!=null?f.notice:networkInfo));
+            String msg=link!=null || demo!=null?f.notice:networkInfo;if(!cameraNote.isEmpty()&&tab==0)msg=cameraNote+"\n"+msg;
+            if(feedback!=null)feedback.setText((Flight.fresh(f.statusTime,t,8000) && !f.status.isEmpty()?f.status+"\n":"")+msg);
             if(enable!=null){
-                enable.setText(f.enabled?"Bloquear comandos":"Habilitar comandos");
-                for(var e:actions.entrySet())e.getValue().setTextColor(f.blocked(e.getKey(),t)==null?MINT:MUTED);
+                enable.setText(f.enabled?"Bloquear comandos":"Habilitar comandos");enable.setEnabled(live);enable.setAlpha(live?1f:.55f);
+                for(var e:actions.entrySet()){boolean ok=f.blocked(e.getKey(),t)==null;e.getValue().setTextColor(ok?INK:MUTED);}
             }
             if(report!=null)report.setText(demo!=null?"Demonstração offline ativa.":networkInfo);
-            if(airframe!=null)airframe.setText(pos?fmt("Posição  %.5f°, %.5f°",f.lat,f.lon):"Controle 10.1.1.1   ·   UDP local 14550");
+        if(airframe!=null)airframe.setText(pos?fmt("Posição  %.5f°, %.5f°",f.lat,f.lon):"Rádio 10.1.1.1   ·   UDP 14550");
         }
         if(wifi!=null)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -268,7 +312,7 @@ public final class MainActivity extends Activity {
             float lo=Float.POSITIVE_INFINITY,hi=Float.NEGATIVE_INFINITY;
             for(float v:history)if(Float.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}
             if(lo>hi)return;if(hi-lo<2){float m=(hi+lo)/2;lo=m-1;hi=m+1;}
-            float px=0,py=0;boolean prev=false;paint.setColor(MINT);paint.setStrokeWidth(dp(2));
+            float px=0,py=0;boolean prev=false;paint.setColor(ACCENT);paint.setStrokeWidth(dp(2));
             for(int i=0;i<60;i++){float v=history[(cursor+i)%60];if(!Float.isFinite(v)){prev=false;continue;}
                 float x=(w-2)*i/59f+1,y=h-dp(4)-(h-dp(8))*(v-lo)/(hi-lo);
                 if(prev)c.drawLine(px,py,x,y,paint);else c.drawCircle(x,y,dp(2),paint);
