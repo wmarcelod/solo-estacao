@@ -4,7 +4,23 @@ Aplicativo Android independente para o **3DR Solo**. O celular se conecta ao Wi-
 
 **Versão experimental 0.4.0.** O novo visor foi ensaiado no emulador Android 15 com vídeo H.264 e rádio simulado. A versão 0.3.0 também foi testada em um Galaxy S25 Ultra com Android 17. A conexão com um conjunto físico de rádio, Solo e GoPro e o voo real ainda precisam de validação. Comece pelo [teste de bancada](docs/validacao.md#primeiro-teste-com-o-solo).
 
-<img src="docs/visor-paisagem.jpg" width="780" alt="Visor em paisagem com vídeo de treino, instrumentos e os controles da GoPro">
+## Demonstração
+
+Veja uma foto e o início e o fim de uma gravação no simulador do Solo Estação. O botão vermelho vira um quadrado e o visor mostra **REC** quando a GoPro virtual confirma que está gravando.
+
+[![Demonstração animada do visor em paisagem. Os controles da GoPro ficam à direita e os instrumentos de voo ficam no rodapé.](docs/demo/visor-0.4.0.webp)](docs/demo/visor-0.4.0.mp4)
+
+[Abrir o vídeo em MP4 (11 s)](docs/demo/visor-0.4.0.mp4) · [Ver uma imagem estática do visor](docs/visor-paisagem.jpg)
+
+**Para experimentar no celular**, toque em **Abrir simulador → Começar em voo → Ver câmera**. O simulador funciona offline. A paisagem é um clipe fictício e os disparos de teste não criam arquivos no cartão.
+
+### Outras telas
+
+| Painel de voo | Visor em retrato | Comandos de voo |
+| --- | --- | --- |
+| [![Painel com altura, bateria e posição do Solo em relação à origem](store/pt-BR/voo.png)](store/pt-BR/voo.png) | [![Visor em retrato com a opção de preencher a tela e o aviso de corte](store/pt-BR/gopro.png)](store/pt-BR/gopro.png) | [![Tela de comandos do simulador com opções de manter posição, voltar para casa e pousar](store/pt-BR/comandos.png)](store/pt-BR/comandos.png) |
+
+Toque em uma captura para ampliá-la. Veja também o [painel com a telemetria expandida](store/pt-BR/telemetria.png) e o [roteiro de teste no simulador](docs/simulador.md).
 
 ## O que dá para fazer
 
