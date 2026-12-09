@@ -1,0 +1,106 @@
+package org.soloestacao.app;
+
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ImageFormat;
+import android.media.ImageReader;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.*;
+import java.net.*;
+import java.util.Properties;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class DeviceTest {
+    final Instrumentation inst=InstrumentationRegistry.getInstrumentation();
+    static Button find(View v,String label){
+        if(v instanceof Button && label.contentEquals(((Button)v).getText()))return (Button)v;
+        if(v instanceof ViewGroup){var g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){Button b=find(g.getChildAt(i),label);if(b!=null)return b;}}
+        return null;
+    }
+    void panelPreview(MainActivity a){
+        // Render only the app view and omit the device's system bars and notifications.
+        View v=a.root;
+        int w=v.getWidth(),h=v.getHeight();
+        if(w<=0 || h<=0){
+            w=a.dp(393);h=a.dp(852);
+            v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+            v.layout(0,0,w,h);
+        }
+        var bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(bmp));
+        try(var out=new FileOutputStream(new File(a.getCacheDir(),"demo-panel.png"))){
+            bmp.compress(Bitmap.CompressFormat.PNG,100,out);
+        }catch(IOException e){throw new AssertionError(e);}finally{bmp.recycle();}
+    }
+    @Test public void demoAndCancelNeverConnect(){
+        Intent intent=new Intent(inst.getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        MainActivity a=(MainActivity)inst.startActivitySync(intent);
+        try{inst.runOnMainSync(()->{
+            find(a.root,"Conexão").performClick();find(a.root,"Iniciar demonstração").performClick();
+            assertEquals("DEMO",a.badge.getText().toString());assertEquals("Loiter",a.hero.getText().toString());
+        });inst.waitForIdleSync();inst.runOnMainSync(()->{
+            panelPreview(a);
+            find(a.root,"Comandos").performClick();find(a.root,"Habilitar comandos").performClick();
+            find(a.root,"Pousar aqui").performClick();assertTrue(a.dialog.isShowing());
+            a.dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();
+        });inst.waitForIdleSync();inst.runOnMainSync(()->{
+            assertEquals(5,a.demo.flight.mode);
+            find(a.root,"Pousar aqui").performClick();a.dialog.getButton(-1).performClick();
+        });inst.waitForIdleSync();inst.runOnMainSync(()->{
+            assertEquals(9,a.demo.flight.mode);assertNull(a.link);assertNull(a.wifi);
+        });}finally{inst.runOnMainSync(a::finish);}
+    }
+    byte[] unpack(String hex){
+        byte[] bytes=new byte[hex.length()/2];
+        for(int i=0;i<bytes.length;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(2*i,2*i+2),16);
+        return bytes;
+    }
+    @Test public void radioUdpRoundTrip() throws Exception {
+        var v=new Properties();try(var in=inst.getContext().getAssets().open("wire.properties")){v.load(in);}
+        var ip=InetAddress.getByName("127.0.0.1");var f=new Flight();
+        try(var station=new DatagramSocket(0,ip);var radio=new DatagramSocket(0,ip);
+            var l=new SoloLink(f,station,ip,SystemClock::elapsedRealtime)){
+            var worker=new Thread(l);worker.start();
+            try{
+                radio.setSoTimeout(2500);
+                for(String k:new String[]{"v1.hb","v1.gps"}){
+                    byte[] a=unpack(v.getProperty(k));radio.send(new DatagramPacket(a,a.length,ip,station.getLocalPort()));
+                }
+                for(int i=0;i<100;i++){synchronized(l){if(f.fix==3)break;}SystemClock.sleep(10);}
+                synchronized(l){assertEquals(3,f.fix);l.controls(true);assertTrue(l.enqueue(Flight.Action.RTL,l.epoch));}
+                var d=new DatagramPacket(new byte[256],256);radio.receive(d);assertArrayEquals(unpack(v.getProperty("RTL")),Arrays.copyOf(d.getData(),d.getLength()));
+                byte[] a=unpack(v.getProperty("v1.rtl"));radio.send(new DatagramPacket(a,a.length,ip,station.getLocalPort()));
+                for(int i=0;i<100;i++){synchronized(l){if(f.pending==null)break;}SystemClock.sleep(10);}
+                synchronized(l){assertEquals(6,f.mode);assertNull(f.pending);}
+            }finally{l.close();worker.join(2000);}
+        }
+    }
+    @Test public void hardwareDecoderRendersRtpClip() throws Exception{
+        var rendered=new AtomicInteger();
+        try(var imgs=ImageReader.newInstance(1280,720,ImageFormat.PRIVATE,4);
+            var decoder=new VideoFeed.Decoder(imgs.getSurface());
+            var raw=inst.getContext().getAssets().open("test-pattern.rtp");var in=new DataInputStream(raw)){
+            imgs.setOnImageAvailableListener(r->{try(var im=r.acquireLatestImage()){if(im!=null)rendered.incrementAndGet();}},
+                new android.os.Handler(android.os.Looper.getMainLooper()));
+            var parser=new RtpAvc(decoder::frame);
+            while(true){
+                int len;try{len=in.readUnsignedShort();}catch(EOFException done){break;}
+                byte[] p=new byte[len];in.readFully(p);parser.packet(p,len);decoder.drain();SystemClock.sleep(2);
+            }
+            for(int i=0;i<100 && rendered.get()<2;i++){decoder.drain();SystemClock.sleep(12);}
+            assertTrue("Rendered frames="+rendered.get(),rendered.get()>=2);
+        }
+    }
+}

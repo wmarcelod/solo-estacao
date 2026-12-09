@@ -1,0 +1,60 @@
+# Solo Estação
+
+Aplicativo Android independente para o **3DR Solo**. O celular se conecta ao Wi-Fi do rádio original para receber telemetria, abrir a câmera e enviar comandos ao piloto automático. A interface está em português e também funciona em demonstração offline.
+
+**Versão experimental 0.1.0.** Testada em um Galaxy S25 Ultra com Android 17 e em um piloto automático ArduCopter simulado. A conexão com um conjunto físico de rádio, Solo e GoPro e o voo real ainda precisam de validação. Comece pelo [teste de bancada](docs/validacao.md#primeiro-teste-com-o-solo).
+
+<img src="docs/painel.png" width="300" alt="Painel de voo no modo de demonstração, com modo Loiter, altitude, bateria e GPS">
+
+## O que dá para fazer
+
+| Função | Comportamento |
+| --- | --- |
+| Painel | Modo de voo, motores, altitude relativa, velocidade horizontal, bateria, tensão, rumo e GPS. A tela Conexão mostra a posição recebida. Leituras ausentes ou antigas aparecem como traços. |
+| Preparar a decolagem | Selecionar Guided, armar e pedir decolagem a 3 m em três ações separadas. O piloto automático pode recusar cada ação. |
+| Durante o voo | Pedir Loiter para manter a posição, RTL para retornar à origem configurada ou Land para pousar no local. O painel acompanha a mudança de modo e o estado dos motores. |
+| Vídeo | Receber H.264 do rádio e exibir a imagem no painel. O primeiro quadro depende de uma câmera conectada e de dados de vídeo válidos. |
+| Demonstração | Experimentar os comandos, confirmar ou cancelar e acompanhar um pouso simulado sem abrir conexões. |
+
+A pilotagem direcional usa os sticks do rádio. Esta versão não implementa Smart Shots, gravação, ajustes da GoPro, mapas, missões por pontos ou atualização de firmware.
+
+## Como usar
+
+1. Para conhecer o app, abra **Conexão → Iniciar demonstração**. O indicador **DEMO** identifica dados simulados.
+2. Para usar o equipamento, feche outros apps de voo no celular. Ligue o rádio e o Solo, aguarde o pareamento e conecte o celular ao Wi-Fi **SoloLink_…**. Se o Android avisar que a rede está sem internet, mantenha a conexão.
+3. Abra **Conexão → Conectar ao Solo**. No Android 17, permita o acesso à rede local quando solicitado. O indicador **AO VIVO** aparece depois que o app recebe uma mensagem válida do piloto automático.
+4. Confira os dados com o visor do rádio. Para ver a câmera, use **Painel → Abrir câmera do Solo**. Para enviar uma ação, use **Comandos → Habilitar comandos**, toque na ação e leia a confirmação.
+5. Para encerrar, toque em **Conexão → Encerrar conexão**. Sair do aplicativo ou perder o sinal bloqueia os comandos. O aplicativo não ordena pouso ao fechar. Se um comando não for confirmado, confira o rádio antes de repeti-lo.
+
+O rádio deve permanecer disponível. O modo RTL usa o ponto de origem e os parâmetros de retorno do piloto automático. O aviso de modo RTL confirma que o modo foi ativado. A chegada à origem e o pouso são etapas posteriores.
+
+## Compilar
+
+Use JDK 17 ou 21, Android SDK Platform **37.0** e Build Tools **36.0.0**. O mínimo configurado para instalar o app é Android 8.0 (API 26). A verificação em aparelho foi feita no Android 17 (API 37).
+
+Abra a pasta no Android Studio ou execute na raiz do repositório:
+
+```powershell
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+```
+
+Em Linux ou macOS:
+
+```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. Para instalar em um telefone conectado pelo ADB, use `adb install -r app/build/outputs/apk/debug/app-debug.apk`. O identificador é `org.soloestacao.app` e permite instalar o projeto ao lado do Solex. Se uma instalação anterior tiver sido assinada por outra chave, o Android recusará a atualização.
+
+## Publicar no GitHub
+
+O repositório inclui o Gradle Wrapper, testes, licença e um workflow de GitHub Actions. Ao enviar a árvore do projeto, mantenha a pasta oculta `.github`. O workflow compila o app e disponibiliza um APK de teste como artefato. A execução local equivalente foi verificada.
+
+Para distribuir uma versão de uso contínuo, gere um APK **release** assinado com sua própria chave em **Build → Generate Signed Bundle / APK** no Android Studio. Guarde a chave fora do Git e use a mesma chave nas atualizações. Para gerar somente o APK de release sem assinatura, execute `./gradlew assembleRelease`.
+
+## Documentação
+
+- [Protocolo, rede e limites dos comandos](docs/protocolo.md)
+- [Resultados dos testes, reprodução e roteiro de bancada](docs/validacao.md)
+- [Licença MIT](LICENSE) e [créditos de terceiros](NOTICE.md)
+
