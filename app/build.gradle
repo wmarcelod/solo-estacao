@@ -1,5 +1,31 @@
 plugins { id 'com.android.application' }
 
+// Assinatura de release com chave externa. Lê keystore.properties na raiz do projeto
+// (ignorado pelo Git) ou as variáveis de ambiente SOLO_UPLOAD_*. Sem nenhuma delas,
+// bundleRelease continua gerando um AAB sem assinatura, como no CI.
+def uploadProps = new Properties()
+def uploadPropsFile = rootProject.file('keystore.properties')
+if (uploadPropsFile.exists()) {
+    uploadPropsFile.withInputStream { uploadProps.load(it) }
+}
+def uploadValue = { String key, String env ->
+    def value = uploadProps.getProperty(key) ?: System.getenv(env)
+    value ? value.trim() : null
+}
+def uploadKey = [
+    storeFile    : uploadValue('storeFile', 'SOLO_UPLOAD_STORE_FILE'),
+    storePassword: uploadValue('storePassword', 'SOLO_UPLOAD_STORE_PASSWORD'),
+    keyAlias     : uploadValue('keyAlias', 'SOLO_UPLOAD_KEY_ALIAS'),
+    keyPassword  : uploadValue('keyPassword', 'SOLO_UPLOAD_KEY_PASSWORD'),
+]
+def uploadConfigured = uploadKey.storeFile != null
+if (uploadConfigured) {
+    def missing = uploadKey.findAll { it.value == null }.collect { it.key }
+    if (!missing.isEmpty()) {
+        throw new GradleException("Assinatura de release incompleta, faltam: ${missing.join(', ')}")
+    }
+}
+
 android {
     namespace 'org.soloestacao.app'
     compileSdk 37
@@ -14,6 +40,23 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (uploadConfigured) {
+            upload {
+                storeFile rootProject.file(uploadKey.storeFile)
+                storePassword uploadKey.storePassword
+                keyAlias uploadKey.keyAlias
+                keyPassword uploadKey.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (uploadConfigured) {
+                signingConfig signingConfigs.upload
+            }
+        }
     }
     sourceSets { androidTest.assets.srcDir('src/test/resources') }
 }
