@@ -2,6 +2,7 @@ package org.soloestacao.app;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -237,6 +238,17 @@ public final class MainActivity extends Activity {
         section(body,"Simulador");gap(body,8);body.addView(text("Treine uma decolagem ou comece com o Solo já em voo. O rádio fica desligado do app.",15,MUTED,false));
         gap(body,10);body.addView(button(demo==null?"Abrir simulador":"Encerrar simulação",false,()->{if(demo==null)chooseSim();else{demo=null;disconnect();screen();}}));
         section(body,"Aplicativo");body.addView(lineButton("Privacidade",()->{dialog=new AlertDialog.Builder(this).setTitle("Privacidade").setMessage("A posição, a bateria e o vídeo vêm do rádio pela rede local. O app usa esses dados na tela. Fotos e vídeos comandados pelo app ficam no cartão da GoPro. O app não salva voos ou mídia no celular, não usa a localização do telefone e não envia esses dados para servidores.").setPositiveButton("Fechar",null).show();}));
+        rule(body);body.addView(lineButton("Sobre",this::about));
+    }
+    static final String REPO="https://github.com/wmarcelod/solo-estacao";
+    String version(){
+        try{PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),0);long code=Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;return p.versionName+" ("+code+")";}
+        catch(PackageManager.NameNotFoundException e){return "?";}
+    }
+    void about(){
+        dialog=new AlertDialog.Builder(this).setTitle("Solo Estação").setMessage("Versão "+version()+"\n\nCódigo aberto sob a licença MIT. O código, os problemas conhecidos e as contribuições ficam no GitHub:\n"+REPO)
+            .setPositiveButton("Abrir no GitHub",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(REPO)));}catch(ActivityNotFoundException e){Toast.makeText(this,REPO,Toast.LENGTH_LONG).show();}})
+            .setNegativeButton("Fechar",null).show();
     }
     void askLan(){
         if(Build.VERSION.SDK_INT>=37 && checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{LAN},7);return;}
